@@ -30,6 +30,8 @@ import dev.orbit.android.feature.BleLinkManager
 import dev.orbit.android.feature.ClipboardBridge
 import dev.orbit.android.feature.NotificationMirrorService
 import dev.orbit.android.feature.PhoneMediaBridge
+import dev.orbit.android.feature.FileStore
+import dev.orbit.android.feature.remote.RemoteHandlers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -117,6 +119,7 @@ class OrbitService : LifecycleService() {
             appVersion = BuildConfig.VERSION_NAME,
             relayUrl = s.relayUrl.trim().ifEmpty { null },
             autoAcceptFiles = s.autoAcceptFiles,
+            capabilities = CAPABILITIES + RemoteHandlers.capabilities,
             verboseLogs = BuildConfig.DEBUG,
         )
         try {
@@ -125,6 +128,7 @@ class OrbitService : LifecycleService() {
             val n = OrbitNode(config, listener)
             repo.node = n
             node = n
+            n.setFrameListener(OrbitFrames())
             n.start()
             applied = s
             repo.selfId.value = n.deviceId()
@@ -132,6 +136,7 @@ class OrbitService : LifecycleService() {
             repo.localAddresses.value = n.localAddresses()
             repo.running.value = true
             n.devices().forEach { repo.upsertDevice(it) }
+            n.transfers().forEach { repo.upsertTransfer(it) }
             Log.i(TAG, "OrbitNode started id=${n.deviceId()} port=${n.listenPort()} addrs=${n.localAddresses()}")
         } catch (e: Exception) {
             Log.e(TAG, "OrbitNode failed to start", e)
@@ -144,6 +149,8 @@ class OrbitService : LifecycleService() {
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
         PhoneMediaBridge.attach(this)
+        RemoteHandlers.start(this)
+        FileStore.cleanCache(this)
         observeSettings()
         Notifier.updateService(this)
     }
@@ -195,6 +202,9 @@ class OrbitService : LifecycleService() {
             PhoneMediaBridge.sendState(d.id, force = true)
             repo.send(d.id, "command.request", quiet = true)
             repo.send(d.id, "media.request", quiet = true)
+            repo.send(d.id, "system.info.request", quiet = true)
+            repo.send(d.id, "system.volume.request", quiet = true)
+            RemoteHandlers.onConnected(this@OrbitService, d.id)
         }
     }
 
@@ -243,6 +253,7 @@ class OrbitService : LifecycleService() {
         Log.i(TAG, "OrbitService destroyed")
         ble?.stop()
         PhoneMediaBridge.detach()
+        RemoteHandlers.stop(this)
         runCatching { unregisterReceiver(batteryReceiver) }
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
@@ -255,6 +266,7 @@ class OrbitService : LifecycleService() {
     }
 
     companion object {
+        val CAPABILITIES = listOf("clipboard", "notifications", "battery", "ping", "findmyphone", "share", "files", "media", "input", "commands", "telephony", "power", "sysinfo")
         const val ACTION_NETWORK_CHANGED = "dev.orbit.android.NETWORK_CHANGED"
         const val ACTION_BLE_RESTART = "dev.orbit.android.BLE_RESTART"
 

@@ -119,7 +119,7 @@ fun OrbitScene(
             val ang = start + (i.toFloat() / list.size.coerceAtLeast(1)) * 2f * PI.toFloat() + t * speed
             d to Offset(c.x + cos(ang) * rx * k, c.y + sin(ang) * ry * k)
         }
-        val placed = place(paired, 0.78f, 0.035f, -PI.toFloat() / 2 - 0.25f) + place(others, 1.0f, -0.025f, 0.5f)
+        val placed = place(paired, 0.62f, 0.012f, -PI.toFloat() / 2 - 0.15f) + place(others, 1.0f, -0.025f, 0.5f)
 
         // data link + pulses
         placed.forEach { (d, pos) ->
@@ -170,12 +170,14 @@ fun OrbitScene(
             }
             val w = maxOf(title.size.width, sub.size.width) + 22.dp.toPx()
             val h = title.size.height + sub.size.height + 10.dp.toPx()
-            val tl = Offset(pos.x - w / 2, pos.y + r + 8.dp.toPx())
+            val cx = pos.x.coerceIn(w / 2 + 4.dp.toPx(), size.width - w / 2 - 4.dp.toPx())
+            val above = pos.y + r + 8.dp.toPx() + h > size.height
+            val tl = Offset(cx - w / 2, if (above) pos.y - r - 8.dp.toPx() - h else pos.y + r + 8.dp.toPx())
             drawRoundRect(OrbitColors.Accent.copy(alpha = 0.06f), tl + Offset(0f, 3.dp.toPx()), Size(w, h), CornerRadius(h / 2))
             drawRoundRect(Color.White, tl, Size(w, h), CornerRadius(h / 2))
             drawRoundRect(OrbitColors.CardBorder, tl, Size(w, h), CornerRadius(h / 2), style = Stroke(1.dp.toPx()))
-            drawText(title, topLeft = Offset(pos.x - title.size.width / 2f, tl.y + 5.dp.toPx()))
-            drawText(sub, topLeft = Offset(pos.x - sub.size.width / 2f, tl.y + 5.dp.toPx() + title.size.height))
+            drawText(title, topLeft = Offset(cx - title.size.width / 2f, tl.y + 5.dp.toPx()))
+            drawText(sub, topLeft = Offset(cx - sub.size.width / 2f, tl.y + 5.dp.toPx() + title.size.height))
         }
     }
 }

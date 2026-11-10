@@ -57,6 +57,10 @@ final class AppSettings {
     var showInDock: Bool { didSet { d.set(showInDock, forKey: "showInDock") } }
     var onboarded: Bool { didSet { d.set(onboarded, forKey: "onboarded") } }
     var builtinCommandsEnabled: Bool { didSet { d.set(builtinCommandsEnabled, forKey: "builtinCommandsEnabled") } }
+    var allowFileBrowsing: Bool { didSet { d.set(allowFileBrowsing, forKey: "allowFileBrowsing") } }
+    var allowPowerControl: Bool { didSet { d.set(allowPowerControl, forKey: "allowPowerControl") } }
+    var pauseMediaOnCall: Bool { didSet { d.set(pauseMediaOnCall, forKey: "pauseMediaOnCall") } }
+    var allowScreenSharing: Bool { didSet { d.set(allowScreenSharing, forKey: "allowScreenSharing") } }
     /// "light" (default, the reference look), "dark" (aurora) or "system".
     var appearance: String { didSet { d.set(appearance, forKey: "appearance") } }
     var commands: [UserCommand] {
@@ -74,6 +78,10 @@ final class AppSettings {
             "openSharedUrls": true,
             "showInDock": true,
             "builtinCommandsEnabled": true,
+            "allowFileBrowsing": true,
+            "allowPowerControl": true,
+            "pauseMediaOnCall": true,
+            "allowScreenSharing": true,
         ])
         let defaultName = Host.current().localizedName ?? "Mac"
         deviceName = d.string(forKey: "deviceName").flatMap { $0.isEmpty ? nil : $0 } ?? defaultName
@@ -92,6 +100,10 @@ final class AppSettings {
         onboarded = d.bool(forKey: "onboarded")
         builtinCommandsEnabled = d.bool(forKey: "builtinCommandsEnabled")
         appearance = d.string(forKey: "appearance") ?? "light"
+        allowFileBrowsing = d.bool(forKey: "allowFileBrowsing")
+        allowPowerControl = d.bool(forKey: "allowPowerControl")
+        pauseMediaOnCall = d.bool(forKey: "pauseMediaOnCall")
+        allowScreenSharing = d.bool(forKey: "allowScreenSharing")
         if let data = d.data(forKey: "commands"), let cmds = try? JSONDecoder().decode([UserCommand].self, from: data) {
             commands = cmds
         } else {

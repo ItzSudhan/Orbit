@@ -78,6 +78,16 @@ fun DeviceScreen(id: String, back: () -> Unit, go: (String) -> Unit) {
                 GradientButton("Pair", Modifier.weight(1f), Icons.Rounded.Link) { OrbitRepository.call("Pair") { it.requestPairing(d.id) } }
             }
         }
+        val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
+        info[d.id]?.let { si ->
+            SectionLabel("System")
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text("${si.model} · ${si.os} ${si.osVersion}", color = OrbitColors.Ink, style = MaterialTheme.typography.titleSmall)
+                androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
+                SysInfoRow(si)
+            }
+        }
+        GlassButton("All actions", Modifier.fillMaxWidth(), Icons.Rounded.Link) { go("actions") }
         SectionLabel("Details")
         GlassCard(Modifier.fillMaxWidth()) {
             SettingRow("Device ID", d.id.chunked(4).joinToString(" "), Icons.Rounded.Fingerprint)

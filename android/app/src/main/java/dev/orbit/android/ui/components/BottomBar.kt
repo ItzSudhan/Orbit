@@ -58,7 +58,7 @@ val BottomBarHeight = 68.dp
 
 /** Floating rounded icon-only navigation bar. */
 @Composable
-fun FloatingBottomBar(current: String?, badges: Map<String, Int>, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+fun FloatingBottomBar(current: String?, badges: Map<String, Int>, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(
         modifier

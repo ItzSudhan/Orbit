@@ -20,6 +20,14 @@ import dev.orbit.android.feature.FileStore
 import dev.orbit.android.feature.NotificationMirrorService
 import dev.orbit.android.feature.PhoneMediaBridge
 import dev.orbit.android.feature.Ringer
+import dev.orbit.android.feature.remote.RemoteHandlers
+import dev.orbit.android.feature.remote.SystemHandlers
+import dev.orbit.android.data.FsEntry
+import dev.orbit.android.data.FsListing
+import dev.orbit.android.data.SysInfo
+import dev.orbit.android.data.VolumeState
+import dev.orbit.android.data.LiveFrame
+import uniffi.orbit_core.FrameListener
 import kotlinx.coroutines.flow.update
 import org.json.JSONObject
 import uniffi.orbit_core.DeviceInfo
@@ -123,7 +131,37 @@ class OrbitListener(private val ctx: Context, private val onConnected: (DeviceIn
     }
 
     private fun route(deviceId: String, name: String, type: String, body: JSONObject) {
+        if (RemoteHandlers.handle(ctx, deviceId, type, body)) return
+        if (SystemHandlers.handle(ctx, deviceId, type, body)) return
         when (type) {
+            "system.volume.state" -> repo.macVolume.update { it + (deviceId to VolumeState(body.optInt("level"), body.optBoolean("muted"))) }
+            "system.info" -> repo.macInfo.update { it + (deviceId to SysInfo.from(body)) }
+            "system.power.result" -> {
+                val ok = body.optBoolean("ok")
+                val action = body.optString("action")
+                if (!ok) { repo.pendingPower.value = null; repo.emit("$name couldn't $action: ${body.optString("error").ifEmpty { "failed" }}", true) }
+                else repo.emit("$name: $action ✓")
+            }
+            "screen.stream.state" -> {
+                val err = body.optString("error").ifEmpty { null }
+                repo.streamState.update { it.copy(active = body.optBoolean("active"), error = err) }
+                if (err != null) repo.emit("Mac screen: $err", true)
+            }
+            "fs.listing" -> {
+                val arr = body.optJSONArray("entries")
+                val entries = buildList {
+                    if (arr != null) for (i in 0 until arr.length()) {
+                        val e = arr.optJSONObject(i) ?: continue
+                        add(FsEntry(e.optString("name"), e.optString("path"), e.optBoolean("dir"), e.optLong("size"), e.optLong("modified"), e.optString("mime").ifEmpty { null }))
+                    }
+                }
+                val l = FsListing(body.optString("requestId"), body.optString("path"), entries, body.optString("error").ifEmpty { null })
+                repo.fsListings.update { (it + (l.requestId to l)).entries.toList().takeLast(20).associate { e -> e.key to e.value } }
+            }
+            "fs.thumbnail.result" -> body.optString("jpeg").takeIf { it.isNotEmpty() }?.let { j ->
+                repo.fsThumbs.update { m -> (m + (body.optString("path") to j)).entries.toList().takeLast(300).associate { it.key to it.value } }
+            }
+            "sms.conversations", "sms.messages", "sms.sent", "contacts", "dnd" -> Log.d(TAG, "$type from Mac ignored")
             "ping" -> Notifier.event(ctx, "Ping from $name", body.optString("message").ifEmpty { "Ping!" })
             "battery" -> Unit // folded into DeviceInfo.battery by the core
             "clipboard" -> {
@@ -181,7 +219,7 @@ class OrbitListener(private val ctx: Context, private val onConnected: (DeviceIn
         repo.upsertTransfer(transfer)
         Notifier.transfer(ctx, transfer, repo.transfers.value[transfer.id]?.bytesPerSec ?: 0.0)
         if (transfer.direction == TransferDirection.INCOMING && transfer.state == TransferState.COMPLETED && prev?.state != TransferState.COMPLETED) {
-            FileStore.publish(ctx, transfer)
+            FileStore.publish(ctx, transfer, openViewer = transfer.purpose == "screenshot" || transfer.purpose == "photo")
         }
     }
 
@@ -195,5 +233,18 @@ class OrbitListener(private val ctx: Context, private val onConnected: (DeviceIn
             LogLevel.DEBUG -> Log.d(TAG, "core: $message")
         }
         repo.log(level.name, message)
+    }
+}
+
+/** Live frames (channel 1 = screen) on the core's `orbit-frames` thread; latest wins. */
+class OrbitFrames : FrameListener {
+    private var seq = 0L
+    override fun onFrame(deviceId: String, channel: UByte, data: ByteArray) {
+        if (channel.toInt() != 1 || data.size < 5) return
+        val w = ((data[0].toInt() and 0xff) shl 8) or (data[1].toInt() and 0xff)
+        val h = ((data[2].toInt() and 0xff) shl 8) or (data[3].toInt() and 0xff)
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(data, 4, data.size - 4) ?: return
+        OrbitRepository.liveFrame.value = LiveFrame(deviceId, bmp, w, h, ++seq)
+        if (!OrbitRepository.streamState.value.active) OrbitRepository.streamState.update { it.copy(active = true, error = null) }
     }
 }

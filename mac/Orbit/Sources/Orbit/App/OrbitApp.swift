@@ -53,10 +53,13 @@ struct OrbitCommands: Commands {
             Button("Send Clipboard") { if let d = model.primaryDevice { model.sendClipboard(d.id) } }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
             Divider()
-            ForEach(AppSection.allCases) { s in
+            ForEach(Array(AppSection.sidebar.enumerated()), id: \.element) { i, s in
                 Button(s.title) { openWindow(id: "main"); model.section = s }
-                    .keyboardShortcut(KeyEquivalent(Character("\(AppSection.allCases.firstIndex(of: s)! + 1)")), modifiers: .command)
+                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
+            Button("Commands") { openWindow(id: "main"); model.section = .commands }
+            Button("All Actions…") { openWindow(id: "main"); model.showActions = true }
+                .keyboardShortcut("k", modifiers: .command)
         }
     }
 }

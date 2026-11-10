@@ -61,6 +61,19 @@ object OrbitRepository {
     /** Presentation mode maps the hardware volume keys to previous / next slide. */
     val volumeKeysForSlides = MutableStateFlow(false)
 
+    // ---- v1.1: Mac-side state ----
+    val macVolume = MutableStateFlow<Map<String, VolumeState>>(emptyMap())
+    val macInfo = MutableStateFlow<Map<String, SysInfo>>(emptyMap())
+    /** Live screen of the Mac (channel 1), decoded on the frames thread. */
+    val liveFrame = MutableStateFlow<LiveFrame?>(null)
+    val streamState = MutableStateFlow(StreamState())
+    /** fs.listing replies keyed by requestId. */
+    val fsListings = MutableStateFlow<Map<String, FsListing>>(emptyMap())
+    /** fs.thumbnail.result keyed by path → base64 JPEG. */
+    val fsThumbs = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Pending delayed power action on the Mac (action, fire-at ms). */
+    val pendingPower = MutableStateFlow<Pair<String, Long>?>(null)
+
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 32)
     val events = _events.asSharedFlow()
 

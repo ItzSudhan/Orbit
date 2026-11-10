@@ -5,7 +5,8 @@ import AppKit
 ///
 ///   send <path> [path…] | ping | clip <text> | url <url> | text <text> | findphone
 ///   section <orbit|transfers|notifications|media|commands|settings> | select <id-prefix>
-///   qr | qrclose | onboarding <on|off> | ring | stopring | pair <id-prefix> | state | quit
+///   qr | qrclose | onboarding <on|off> | ring | stopring | pair <id-prefix> | actions [off] | viewer <path>
+///   appearance <light|dark|system> | state | quit
 @MainActor
 final class DebugHooks {
     private unowned let model: AppModel
@@ -55,6 +56,9 @@ final class DebugHooks {
         case "onboarding": model.showOnboarding = arg == "on"
         case "ring": model.findMy.ring(from: "Debug", deviceId: "")
         case "stopring": model.findMy.stop()
+        case "actions": model.showActions = arg != "off"
+        case "viewer": model.phone.viewer = arg.isEmpty ? nil : ViewerItem(path: arg, title: "Screenshot", subtitle: "from \(model.primaryDevice?.name ?? "phone")")
+        case "appearance": model.settings.appearance = arg; model.settings.applyAppearance()
         case "quit": NSApp.terminate(nil)
         default: break
         }

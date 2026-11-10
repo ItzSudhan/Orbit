@@ -4,7 +4,8 @@
 #   mac/build.sh              release build → mac/build/Orbit.app (ad-hoc signed)
 #   mac/build.sh --debug      debug build
 #   mac/build.sh --core       force rebuilding the Rust core bindings first
-#   ORBIT_UNIVERSAL=1 mac/build.sh   universal arm64+x86_64 (core + app)
+#   ORBIT_UNIVERSAL=1 mac/build.sh   universal arm64+x86_64 app (the core is always built universal
+#                                    unless ORBIT_ARM64_ONLY=1)
 #
 # The Rust core (mac/OrbitCore) is (re)built with scripts/build-apple.sh when it's missing or
 # older than core/src.
@@ -40,7 +41,8 @@ elif [[ -n "$(find "$ROOT/core/src" "$ROOT/core/Cargo.toml" -newer "$BINDINGS" -
 fi
 if [[ $need_core == 1 ]]; then
   CORE_ARGS=()
-  if [[ "${ORBIT_UNIVERSAL:-0}" != 1 && "$(uname -m)" == arm64 ]]; then CORE_ARGS+=(--arm64-only); fi
+  # Universal by default (same as scripts/build-apple.sh); ORBIT_ARM64_ONLY=1 for a faster arm64-only core.
+  if [[ "${ORBIT_ARM64_ONLY:-0}" == 1 ]]; then CORE_ARGS+=(--arm64-only); fi
   echo "==> building Rust core: scripts/build-apple.sh ${CORE_ARGS[*]:-}"
   "$ROOT/scripts/build-apple.sh" ${CORE_ARGS[@]+"${CORE_ARGS[@]}"}
 fi

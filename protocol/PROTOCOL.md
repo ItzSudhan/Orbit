@@ -196,7 +196,7 @@ to decide the UI. For example, a screenshot opens a full-screen viewer immediate
 | `remote.longpress` | mac→phone | `{x, y}` |
 | `remote.swipe` | mac→phone | `{x1, y1, x2, y2, durationMs}` |
 | `remote.scroll` | mac→phone | `{x, y, dx, dy}` |
-| `remote.key` | mac→phone | `{key:"back"\|"home"\|"recents"\|"notifications"\|"quicksettings"\|"lock"\|"screenshot"\|"volume_up"\|"volume_down"}` |
+| `remote.key` | mac→phone | `{key:"back"\|"home"\|"recents"\|"notifications"\|"quicksettings"\|"lock"\|"screenshot"\|"volume_up"\|"volume_down"\|"backspace"\|"enter"}` |
 | `remote.text` | mac→phone | `{text}` (typed into the focused field) |
 | `sms.conversations.request` | mac→phone | `{}` → `sms.conversations {conversations:[{threadId, address, contact?, snippet, time, unread, read:bool}]}` |
 | `sms.messages.request` | mac→phone | `{threadId, limit}` → `sms.messages {threadId, messages:[{id, address, body, time, outgoing:bool}]}` |
@@ -213,7 +213,7 @@ to decide the UI. For example, a screenshot opens a full-screen viewer immediate
 | `system.power.cancel` | both | `{}` cancels a pending delayed action |
 | `system.info.request` | both | `{}` → `system.info {os, osVersion, model, cpu?, memTotal?, memUsed?, diskTotal?, diskFree?, uptimeSec?, cpuLoad?:0-100}` (shown in the device panel) |
 
-New capabilities: `fs screen remote sms contacts camera volume connectivity`.
+New capabilities: `fs screen remote sms contacts camera volume connectivity power sysinfo`.
 
 ## 7. Relay (Cloudflare Worker + Durable Object)
 

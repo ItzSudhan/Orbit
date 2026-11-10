@@ -235,11 +235,13 @@ fun DeviceCard(d: DeviceInfo, go: (String) -> Unit) {
                 Stat(Icons.Rounded.LocationOn, "Address", d.addresses.firstOrNull() ?: (OrbitRepository.bestTransport(d)?.name?.lowercase() ?: "—"))
             }
         }
+        val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
+        info[d.id]?.let { si -> Spacer(Modifier.height(10.dp)); SysInfoRow(si) }
 
         Spacer(Modifier.height(18.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Quick actions", style = MaterialTheme.typography.titleMedium, color = OrbitColors.Ink, modifier = Modifier.weight(1f))
-            Row(Modifier.clip(CircleShape).clickable { go("device/${d.id}") }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(CircleShape).clickable { go("actions") }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("See all", style = MaterialTheme.typography.labelLarge, color = OrbitColors.Accent)
                 Spacer(Modifier.width(4.dp))
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = OrbitColors.Accent, modifier = Modifier.size(16.dp))
@@ -255,13 +257,7 @@ fun DeviceCard(d: DeviceInfo, go: (String) -> Unit) {
                         Features.Commands -> commands[d.id]?.size?.takeIf { it > 0 }?.toString()
                         else -> null
                     }
-                    FeatureTile(f, Modifier.weight(1f), badge) {
-                        when (f) {
-                            Features.Ping -> Actions.ping(d)
-                            Features.Share -> shareDialog = true
-                            else -> go(f.route)
-                        }
-                    }
+                    FeatureTile(f, Modifier.weight(1f), badge) { runFeature(f.route, go) { shareDialog = true } }
                 }
             }
         }
@@ -289,17 +285,46 @@ fun DeviceCard(d: DeviceInfo, go: (String) -> Unit) {
         NowPlayingCard(media[d.id], onOpen = { go("media") }) { a -> Actions.mediaAction(d, a) }
     }
 
-    if (shareDialog) {
-        val clip = remember { ClipboardBridge.read(ctx)?.takeIf { Actions.looksLikeUrl(it) } ?: "" }
-        var url by remember { mutableStateOf(clip) }
-        AlertDialog(
-            onDismissRequest = { shareDialog = false },
-            containerColor = Color.White,
-            title = { Text("Open a link on ${shortName(d.name)}") },
-            text = { OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://…") }, colors = orbitFieldColors()) },
-            confirmButton = { TextButton({ shareDialog = false; if (url.isNotBlank()) Actions.shareUrl(d, url) }) { Text("Open") } },
-            dismissButton = { TextButton({ shareDialog = false }) { Text("Cancel") } },
-        )
+    if (shareDialog) ShareLinkDialog(d) { shareDialog = false }
+}
+
+@Composable
+fun ShareLinkDialog(d: DeviceInfo, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val clip = remember { ClipboardBridge.read(ctx)?.takeIf { Actions.looksLikeUrl(it) } ?: "" }
+    var url by remember { mutableStateOf(clip) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color.White,
+        title = { Text("Open a link on ${shortName(d.name)}") },
+        text = { OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://…") }, colors = orbitFieldColors()) },
+        confirmButton = { TextButton({ onDismiss(); if (url.isNotBlank()) Actions.shareUrl(d, url) }) { Text("Open") } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+fun SysInfoRow(si: dev.orbit.android.data.SysInfo) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        @Composable
+        fun cell(label: String, value: String, frac: Float?, color: Color, m: Modifier) {
+            Column(m.clip(RoundedCornerShape(18.dp)).background(Color(0xFFF8F9FE)).padding(12.dp)) {
+                Text(label, style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
+                Text(value, style = MaterialTheme.typography.titleSmall, color = OrbitColors.Ink, maxLines = 1)
+                if (frac != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(color.copy(alpha = 0.15f))) {
+                        Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(color))
+                    }
+                }
+            }
+        }
+        cell("CPU", si.cpuLoad?.let { "$it%" } ?: "—", si.cpuLoad?.div(100f), OrbitColors.Accent, Modifier.weight(1f))
+        val mem = if (si.memTotal != null && si.memUsed != null && si.memTotal > 0) si.memUsed.toFloat() / si.memTotal else null
+        cell("Memory", si.memUsed?.let { dev.orbit.android.ui.formatBytes(it) } ?: "—", mem, OrbitColors.Purple, Modifier.weight(1f))
+        val disk = if (si.diskTotal != null && si.diskFree != null && si.diskTotal > 0) 1f - si.diskFree.toFloat() / si.diskTotal else null
+        cell("Disk", si.diskFree?.let { dev.orbit.android.ui.formatBytes(it) } ?: "—", disk, OrbitColors.Teal, Modifier.weight(1f))
+        cell("Uptime", si.uptimeSec?.let { s -> if (s > 86400) "${s / 86400}d ${(s % 86400) / 3600}h" else "${s / 3600}h ${(s % 3600) / 60}m" } ?: "—", null, OrbitColors.Sub, Modifier.weight(1f))
     }
 }
 

@@ -152,6 +152,8 @@ struct DeviceInspector: View {
                             if let m = model.media.phone[d.id], !m.isEmpty {
                                 NowPlayingCard(deviceId: d.id, state: m, compact: true)
                             }
+                            PhoneQuickControls(device: d)
+                            if let info = model.phone.status[d.id]?.info, !info.isEmpty { SystemInfoCard(info: info) }
                             RecentForDevice(device: d)
                         } else {
                             PairCTA(device: d)
@@ -159,6 +161,7 @@ struct DeviceInspector: View {
                     }
                     .padding(22)
                     .id(d.id)
+                    .focusSection()
                     .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
                 }
             } else {
@@ -173,6 +176,7 @@ struct DeviceInspector: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .defaultScrollAnchor(.top)
         .animation(.spring(response: 0.45, dampingFraction: 0.82), value: model.selectedDeviceId)
         .frame(maxHeight: .infinity)
         .glass(30)
@@ -200,6 +204,18 @@ struct DeviceHeader: View {
                         else { Circle().fill(Color.fg.opacity(0.25)).frame(width: 9, height: 9) }
                         Text(statusText).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.fg.opacity(0.75))
                     }
+                    HStack(spacing: 6) {
+                        if let st = model.phone.status[device.id] { ConnectivityBadge(status: st) }
+                        if let at = model.input.presenterAt, Date().timeIntervalSince(at) < 20, let k = model.input.presenterKey {
+                            Label("Presenting · \(Self.arrow(k))", systemImage: "rectangle.on.rectangle.angled")
+                                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.amber)
+                                .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Theme.amber.opacity(0.12)))
+                        }
+                        if model.screen.streamingTo == device.id {
+                            Label("Viewing your screen", systemImage: "display").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red)
+                                .padding(.horizontal, 8).padding(.vertical, 4).background(Capsule().fill(Theme.red.opacity(0.1)))
+                        }
+                    }
                 }
                 Spacer()
                 if device.paired {
@@ -221,6 +237,10 @@ struct DeviceHeader: View {
                     .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.red)
             }
         }
+    }
+
+    static func arrow(_ k: String) -> String {
+        switch k { case "left", "pageup", "up": "← previous"; default: "next →" }
     }
 
     private var statusText: String {
@@ -311,12 +331,12 @@ struct QuickActions: View {
             HStack {
                 Text("Quick actions").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.fg)
                 Spacer()
-                Button { withAnimation { model.section = .commands } } label: {
+                Button { model.showActions = true } label: {
                     HStack(spacing: 4) { Text("See all"); Image(systemName: "arrow.right") }
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.periwinkle)
                 }
                 .buttonStyle(.plain)
-                .help("Commands your phone can run on this Mac")
+                .help("Every action for this device")
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
                 ActionTile(icon: "dot.radiowaves.left.and.right", title: "Ping", tint: Theme.cyan, disabled: off) { model.ping(device.id) }
@@ -428,5 +448,50 @@ struct PairCTA: View {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// Compact phone controls in the device panel: volume, ringer, DND, lock / screenshot.
+struct PhoneQuickControls: View {
+    @Environment(AppModel.self) private var model
+    let device: DeviceInfo
+    var body: some View {
+        let p = model.phone
+        let st = p.status[device.id] ?? PhoneStatus()
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Phone").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.fg)
+                Spacer()
+                Button { withAnimation { model.section = .phone } } label: {
+                    HStack(spacing: 4) { Text("Control"); Image(systemName: "arrow.right") }.font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.periwinkle)
+                }.buttonStyle(.plain)
+            }
+            HStack(spacing: 10) {
+                Button { p.setMuted(device.id, !st.muted) } label: {
+                    Image(systemName: st.muted ? "speaker.slash.fill" : "speaker.wave.2.fill").foregroundStyle(st.muted ? Theme.red : Color.fg.opacity(0.55)).frame(width: 18)
+                }.buttonStyle(.plain)
+                PhoneVolumeSlider(value: Double(st.volume ?? 50)) { p.setVolume(device.id, Int($0)) }
+                    .focusable(false)
+            }
+            HStack(spacing: 8) {
+                Picker("", selection: Binding(get: { st.ringer ?? "normal" }, set: { p.setRinger(device.id, $0) })) {
+                    Image(systemName: "bell").tag("normal")
+                    Image(systemName: "iphone.radiowaves.left.and.right").tag("vibrate")
+                    Image(systemName: "bell.slash").tag("silent")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 130)
+                .focusable(false)
+                .help("Ringer: normal / vibrate / silent")
+                Button { p.setDnd(device.id, !(st.dnd ?? false)) } label: {
+                    Image(systemName: "moon.fill").foregroundStyle((st.dnd ?? false) ? .white : Theme.violet)
+                        .frame(width: 30, height: 24).background(Capsule().fill((st.dnd ?? false) ? Theme.violet : Theme.violet.opacity(0.12)))
+                }.buttonStyle(.plain).help("Do Not Disturb")
+                Spacer()
+                Button { p.requestScreenshot(device.id) } label: { Image(systemName: "camera.viewfinder") }.buttonStyle(OrbitButtonStyle()).help("Phone screenshot")
+                Button { p.power(device.id, "lock") } label: { Image(systemName: "lock.fill") }.buttonStyle(OrbitButtonStyle()).help("Lock phone")
+            }
+        }
+        .disabled(!device.connected)
+        .opacity(device.connected ? 1 : 0.5)
     }
 }

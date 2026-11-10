@@ -4,14 +4,17 @@ import Observation
 import OrbitCore
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case orbit, discover, notifications, media, transfers, settings, commands
+    case orbit, discover, messages, files, phone, notifications, media, transfers, settings, commands
     var id: String { rawValue }
     /// Sidebar items (Commands is reached via "See all" in Quick actions and the Device menu).
-    static let sidebar: [AppSection] = [.orbit, .discover, .notifications, .media, .transfers, .settings]
+    static let sidebar: [AppSection] = [.orbit, .discover, .messages, .files, .phone, .notifications, .media, .transfers, .settings]
     var title: String {
         switch self {
         case .orbit: "Orbit"
         case .discover: "Discover"
+        case .messages: "Messages"
+        case .files: "Files"
+        case .phone: "Phone screen"
         case .transfers: "Transfers"
         case .notifications: "Notifications"
         case .media: "Media"
@@ -23,6 +26,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .orbit: "circle.dotted.circle"
         case .discover: "safari"
+        case .messages: "message"
+        case .files: "folder"
+        case .phone: "iphone.gen3"
         case .transfers: "arrow.up.arrow.down.circle"
         case .notifications: "bell"
         case .media: "play.circle"
@@ -119,6 +125,13 @@ final class AppModel {
     let battery: BatteryController
     let bluetooth: BluetoothController
     let findMy: FindMyController
+    let screen: ScreenShareController
+    let phone: PhoneController
+    let files: FilesController
+    let messages: MessagesController
+    let system: SystemController
+    @ObservationIgnored private var frameBridge: FrameBridge!
+    var showActions = false
     @ObservationIgnored lazy var network = NetworkMonitor(model: self)
     @ObservationIgnored lazy var debug = DebugHooks(model: self)
 
@@ -132,7 +145,13 @@ final class AppModel {
         battery = BatteryController()
         bluetooth = BluetoothController()
         findMy = FindMyController()
+        screen = ScreenShareController()
+        phone = PhoneController()
+        files = FilesController()
+        messages = MessagesController()
+        system = SystemController()
         bridge = OrbitBridge { [weak self] e in self?.handle(e) }
+        frameBridge = FrameBridge { [weak self] id, img, size in self?.phone.gotFrame(deviceId: id, image: img, size: size) }
     }
 
     // MARK: Lifecycle
@@ -150,6 +169,11 @@ final class AppModel {
         battery.model = self
         bluetooth.model = self
         findMy.model = self
+        screen.model = self
+        phone.model = self
+        files.model = self
+        messages.model = self
+        system.model = self
         battery.start()
         startNode()
         clipboard.start()
@@ -162,6 +186,10 @@ final class AppModel {
             showOnboarding = true
         }
     }
+
+    /// What this Mac handles (PROTOCOL.md §6 + §6b).
+    static let capabilities = ["clipboard", "notifications", "battery", "ping", "findmyphone", "share", "files", "media",
+                               "input", "commands", "telephony", "fs", "screen", "volume", "power", "sysinfo"]
 
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -180,7 +208,7 @@ final class AppModel {
             platform: .macos,
             appVersion: Self.appVersion,
             relayUrl: relay.isEmpty ? nil : relay,
-            capabilities: [],
+            capabilities: Self.capabilities,
             listenPort: env["ORBIT_PORT"].flatMap { UInt16($0) },
             enableDiscovery: true,
             autoAcceptFiles: s.autoAcceptFiles,
@@ -188,6 +216,7 @@ final class AppModel {
         )
         do {
             let n = try OrbitNode(config: config, listener: bridge)
+            n.setFrameListener(listener: frameBridge)
             try n.start()
             node = n
             nodeRunning = true
@@ -281,6 +310,8 @@ final class AppModel {
             onConnected(d)
         } else if !nowConnected && connectedIds.contains(d.id) {
             connectedIds.remove(d.id)
+            messages.reset()
+            if screen.streamingTo == d.id { screen.stopStream(notify: false) }
             Log.info("device disconnected: \(d.name)")
         }
         if let old, old.identityMismatch == false, d.identityMismatch {
@@ -295,6 +326,8 @@ final class AppModel {
         battery.sendNow()
         send(d.id, "media.request", [:])
         media.pushMacStateIfAvailable(to: d.id)
+        send(d.id, "system.volume.request", [:])
+        send(d.id, "system.info.request", [:])
     }
 
     private func handlePairRequest(_ r: PairRequest) {
@@ -378,6 +411,49 @@ final class AppModel {
             if let id = body.str("id") { commands.run(id: id, from: name) }
         case "telephony":
             handleTelephony(deviceId: deviceId, body: body)
+        // v1.1 (§6b)
+        case "fs.roots", "fs.list", "fs.thumbnail", "fs.get":
+            files.serve(deviceId, type, body)
+        case "fs.listing":
+            files.handleListing(body)
+        case "fs.thumbnail.result":
+            files.handleThumbnail(body)
+        case "screen.capture":
+            if settings.allowScreenSharing { screen.capture(for: deviceId) }
+            else { send(deviceId, "screen.stream.state", ["active": false, "error": "Screen sharing is turned off on this Mac"]) }
+        case "screen.stream.start":
+            if settings.allowScreenSharing { screen.startStream(for: deviceId, body: body) }
+            else { send(deviceId, "screen.stream.state", ["active": false, "error": "Screen sharing is turned off on this Mac"]) }
+        case "screen.stream.stop":
+            if screen.streamingTo == deviceId { screen.stopStream() }
+            else if phone.frameDevice == deviceId { phone.streaming = false }
+        case "screen.stream.state":
+            phone.streamState(deviceId: deviceId, body: body)
+        case "sms.conversations", "sms.messages", "sms.received", "sms.sent", "contacts":
+            messages.handle(deviceId, type, body)
+        case "system.volume":
+            system.handleVolume(deviceId, body)
+        case "system.volume.request":
+            system.answerVolume(deviceId)
+        case "system.volume.state":
+            phone.update(deviceId) { $0.volume = body.num("level").map { Int($0) } ?? $0.volume; $0.muted = body.bool("muted") ?? $0.muted }
+        case "connectivity":
+            phone.update(deviceId) { $0.network = body.str("network"); $0.signal = body.num("signal").map { Int($0) }; $0.carrier = body.str("carrier") }
+        case "dnd":
+            phone.update(deviceId) { $0.dnd = body.bool("enabled") }
+        case "phone.ringer":
+            phone.update(deviceId) { $0.ringer = body.str("mode") }
+        case "system.power":
+            system.handlePower(deviceId, body)
+        case "system.power.cancel":
+            system.cancelCountdown(fromPhone: true)
+        case "system.power.result":
+            let ok = body.bool("ok") ?? false
+            toast(ok ? "power" : "exclamationmark.triangle.fill", "\(name): \(body.str("action") ?? "power") \(ok ? "done" : "failed")", body.str("error"), ok ? .success : .warning)
+        case "system.info.request":
+            system.answerInfo(deviceId)
+        case "system.info":
+            phone.handleSystemInfo(deviceId, body)
         default:
             Log.debug("ignored packet \(type)")
         }
@@ -408,6 +484,7 @@ final class AppModel {
         let who = contact ?? (number.isEmpty ? "Unknown" : number)
         let info = CallInfo(deviceId: deviceId, event: event, number: number, contact: contact)
         let ident = "call:\(deviceId)"
+        system.callStateChanged(event)
         switch event {
         case "ringing":
             call = info
@@ -450,6 +527,19 @@ final class AppModel {
         case (.incoming, .pending):
             toast("tray.and.arrow.down.fill", "\(name) wants to send \(t.name)", "Accept it in Transfers")
             notifier.postSimple(id: "offer:\(t.id)", title: "\(name) wants to send a file", body: "\(t.name) · \(Fmt.bytes(t.size))")
+        case (.incoming, .completed) where t.purpose == "screenshot" || t.purpose == "photo":
+            phone.received(t)
+        case (.incoming, .completed) where t.purpose == "fs":
+            files.received(t)
+            toast("checkmark.circle.fill", "Downloaded \(t.name)", "from \(name)", .success)
+        case (.incoming, .completed) where t.targetDir != nil:
+            let placed = files.placeUpload(t)
+            toast("checkmark.circle.fill", "Received \(t.name)", placed.map { "Saved to \(($0 as NSString).deletingLastPathComponent)" } ?? "from \(name)", .success)
+        case (.outgoing, .completed) where t.targetDir != nil:
+            files.uploadFinished(t)
+            toast("checkmark.circle.fill", "Uploaded \(t.name)", nil, .success)
+        case (.outgoing, .completed) where t.purpose != nil:
+            break
         case (.incoming, .completed):
             toast("checkmark.circle.fill", "Received \(t.name)", "from \(name)", .success)
             notifier.postSimple(id: "recv:\(t.id)", title: "Received \(t.name)", body: "from \(name) · \(Fmt.bytes(t.size))",
@@ -657,6 +747,12 @@ enum Net {
 }
 
 enum Fmt {
+    static func duration(_ sec: Double) -> String {
+        let f = DateComponentsFormatter()
+        f.allowedUnits = sec >= 86400 ? [.day, .hour] : [.hour, .minute]
+        f.unitsStyle = .abbreviated
+        return f.string(from: sec) ?? "\(Int(sec))s"
+    }
     static func bytes(_ n: UInt64) -> String {
         ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
     }

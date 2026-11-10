@@ -13,6 +13,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.background
+import dev.orbit.android.ui.theme.OrbitColors
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -61,6 +67,19 @@ import dev.orbit.android.ui.screens.PairScreen
 import dev.orbit.android.ui.screens.QrScanScreen
 import dev.orbit.android.ui.screens.SettingsScreen
 import dev.orbit.android.ui.screens.TouchpadScreen
+import dev.orbit.android.ui.screens.PadMode
+import dev.orbit.android.ui.screens.MacScreenScreen
+import dev.orbit.android.ui.screens.MacFilesScreen
+import dev.orbit.android.ui.screens.PowerScreen
+import dev.orbit.android.ui.screens.ActionsScreen
+import dev.orbit.android.ui.components.FloatingBottomBar
+import dev.orbit.android.ui.components.bottomItems
+import dev.orbit.android.feature.NotificationMirrorService
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.activity.SystemBarStyle
 import dev.orbit.android.ui.theme.OrbitTheme
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +88,10 @@ class MainActivity : ComponentActivity() {
     val focusTick = mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         OrbitRepository.init(this)
         if (OrbitRepository.cfg.onboardingDone) OrbitService.start(this)
@@ -123,8 +145,22 @@ private fun OrbitRoot(start: String, deepLink: String?, consumed: () -> Unit) {
         Box(Modifier.fillMaxSize()) {
             AuroraBackground(Modifier.fillMaxSize().hazeSource(haze))
             OrbitNav(nav, start)
+            // Soft scrim so scrolled content fades under the transparent status bar.
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(OrbitColors.Bg, OrbitColors.Bg.copy(alpha = 0.85f)))))
+            val entry by nav.currentBackStackEntryAsState()
+            val route = entry?.destination?.route
+            val mirrored by NotificationMirrorService.mirrored.collectAsStateWithLifecycle()
+            AnimatedVisibility(
+                route in bottomItems.map { it.route }, Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+            ) {
+                FloatingBottomBar(route, mapOf("notifications" to mirrored)) { r ->
+                    if (r != route) nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
+                }
+            }
             PairingOverlay()
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp)) { OrbitSnackbar(it) }
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp)) { OrbitSnackbar(it) }
         }
     }
 }
@@ -159,8 +195,14 @@ private fun OrbitNav(nav: NavHostController, start: String) {
                     }
                 }
                 screen("clipboard") { ClipboardScreen(back) }
-                screen("files") { FilesScreen(back) }
+                screen("files") { FilesScreen(back, go) }
                 screen("touchpad") { TouchpadScreen(back) }
+                screen("keyboard") { TouchpadScreen(back, PadMode.KEYBOARD) }
+                screen("presentation") { TouchpadScreen(back, PadMode.SLIDES) }
+                screen("macscreen") { MacScreenScreen(back) }
+                screen("macfiles") { MacFilesScreen(back) }
+                screen("power") { PowerScreen(back) }
+                screen("actions") { ActionsScreen(back, go) }
                 screen("media") { MediaScreen(back) }
                 screen("commands") { CommandsScreen(back) }
                 screen("find") { FindScreen(back) }

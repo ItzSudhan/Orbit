@@ -52,3 +52,27 @@ data class UiEvent(val message: String, val error: Boolean = false)
 
 /** Visual transport kinds for the UI (LAN split into Wi-Fi vs Tailscale by address). */
 enum class LinkKind { WIFI, TAILSCALE, BLUETOOTH, RELAY }
+
+data class VolumeState(val level: Int, val muted: Boolean)
+
+data class SysInfo(
+    val os: String, val osVersion: String, val model: String, val cpu: String?,
+    val memTotal: Long?, val memUsed: Long?, val diskTotal: Long?, val diskFree: Long?,
+    val uptimeSec: Long?, val cpuLoad: Int?,
+) {
+    companion object {
+        fun from(o: JSONObject) = SysInfo(
+            o.optString("os"), o.optString("osVersion"), o.optString("model"), o.optString("cpu").ifEmpty { null },
+            o.optLong("memTotal").takeIf { o.has("memTotal") }, o.optLong("memUsed").takeIf { o.has("memUsed") },
+            o.optLong("diskTotal").takeIf { o.has("diskTotal") }, o.optLong("diskFree").takeIf { o.has("diskFree") },
+            o.optLong("uptimeSec").takeIf { o.has("uptimeSec") }, o.optInt("cpuLoad").takeIf { o.has("cpuLoad") },
+        )
+    }
+}
+
+class LiveFrame(val deviceId: String, val bitmap: android.graphics.Bitmap, val width: Int, val height: Int, val seq: Long, val at: Long = System.currentTimeMillis())
+
+data class StreamState(val active: Boolean = false, val error: String? = null, val requested: Boolean = false)
+
+data class FsEntry(val name: String, val path: String, val dir: Boolean, val size: Long, val modified: Long, val mime: String?)
+data class FsListing(val requestId: String, val path: String, val entries: List<FsEntry>, val error: String?)

@@ -85,8 +85,7 @@ struct TransferRow: View {
             actions
         }
         .padding(.horizontal, compact ? 10 : 16).padding(.vertical, compact ? 8 : 12)
-        .background(RoundedRectangle(cornerRadius: compact ? 14 : 18, style: .continuous).fill(Color.fg.opacity(hover ? 0.08 : 0.045)))
-        .overlay(RoundedRectangle(cornerRadius: compact ? 14 : 18, style: .continuous).strokeBorder(tint.opacity(item.isActive ? 0.35 : 0.1), lineWidth: 1))
+        .tile(compact ? 14 : 18, hover: hover)
         .onHover { hover = $0 }
     }
 

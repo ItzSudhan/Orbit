@@ -17,6 +17,9 @@ struct RootView: View {
                     switch model.section {
                     case .orbit: OrbitScreen().transition(.screen)
                     case .discover: DiscoverScreen().transition(.screen)
+                    case .messages: MessagesScreen().transition(.screen)
+                    case .files: FilesScreen().transition(.screen)
+                    case .phone: PhoneScreen().transition(.screen)
                     case .transfers: TransfersScreen().transition(.screen)
                     case .notifications: NotificationsScreen().transition(.screen)
                     case .media: MediaScreen().transition(.screen)
@@ -42,6 +45,15 @@ struct RootView: View {
             if model.showQR {
                 QRPairingOverlay().transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
+            if model.showActions {
+                ActionsSheet().transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+            if let v = model.phone.viewer {
+                ViewerOverlay(item: v).transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+            if let c = model.system.countdown {
+                PowerCountdownBanner(c: c).transition(.opacity.combined(with: .scale(scale: 1.05)))
+            }
             if model.showOnboarding {
                 OnboardingView().transition(.opacity)
             }
@@ -49,6 +61,9 @@ struct RootView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.pairRequest)
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.showQR)
         .animation(.easeInOut(duration: 0.4), value: model.showOnboarding)
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.showActions)
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.phone.viewer)
+        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.system.countdown)
         .background(WindowObserver { visible in model.windowVisible = visible })
 
     }
@@ -110,7 +125,7 @@ struct Sidebar: View {
     @State private var hover: AppSection?
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             ForEach(AppSection.sidebar) { s in
                 let selected = model.section == s || (s == .orbit && model.section == .commands)
                 Button {
@@ -146,7 +161,7 @@ struct Sidebar: View {
                                 .offset(x: 13, y: -12)
                         }
                     }
-                    .frame(width: 54, height: 54)
+                    .frame(width: 52, height: 52)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableStyle())
@@ -172,6 +187,7 @@ struct Sidebar: View {
     private func badge(_ s: AppSection) -> Int? {
         switch s {
         case .notifications: model.notifications.count
+        case .messages: model.messages.unreadTotal
         case .transfers: model.activeTransfers.count
         default: nil
         }

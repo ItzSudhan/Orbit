@@ -28,17 +28,43 @@ import java.util.UUID
 object FileStore {
     const val AUTHORITY = "dev.orbit.android.files"
 
-    fun publish(ctx: Context, t: TransferInfo) {
+    fun publish(ctx: Context, t: TransferInfo, openViewer: Boolean = false) {
         val path = t.path ?: return
         OrbitRepository.scope.launch(Dispatchers.IO) {
             val src = File(path)
             if (!src.exists()) return@launch
-            val uri = runCatching { if (Build.VERSION.SDK_INT >= 29) toMediaStore(ctx, src, t.mime) else toPublicLegacy(ctx, src) }
-                .onFailure { Log.w(TAG, "publish ${src.name} failed", it) }.getOrNull()
+            val uri = runCatching {
+                toTargetDir(ctx, src, t.targetDir)
+                    ?: if (Build.VERSION.SDK_INT >= 29) toMediaStore(ctx, src, t.mime) else toPublicLegacy(ctx, src)
+            }.onFailure { Log.w(TAG, "publish ${src.name} failed", it) }.getOrNull()
             val final = uri ?: FileProvider.getUriForFile(ctx, AUTHORITY, src)
-            Log.i(TAG, "received file available at $final")
+            Log.i(TAG, "received file available at $final (purpose=${t.purpose})")
             OrbitRepository.setTransferUri(t.id, final.toString())
+            if (openViewer && t.mime.startsWith("image")) {
+                if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    runCatching {
+                        ctx.startActivity(Intent(ctx, dev.orbit.android.ui.ImageViewerActivity::class.java)
+                            .setData(final).putExtra("title", if (t.purpose == "photo") "Photo" else "Mac screenshot")
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    }
+                }
+            }
         }
+    }
+
+    /** Honors `targetDir` (fs.put upload into a folder) when it is a real, writable folder on this phone. */
+    private fun toTargetDir(ctx: Context, src: File, targetDir: String?): Uri? {
+        if (targetDir.isNullOrBlank() || targetDir.startsWith("media:")) return null
+        val dir = File(targetDir)
+        if (!dir.isDirectory || !dir.canWrite()) return null
+        val root = Environment.getExternalStorageDirectory().canonicalPath
+        if (!dir.canonicalPath.startsWith(root)) return null
+        var dest = File(dir, src.name)
+        var i = 1
+        while (dest.exists()) { dest = File(dir, "${src.nameWithoutExtension} ($i)${if (src.extension.isNotEmpty()) "." + src.extension else ""}"); i++ }
+        src.copyTo(dest); src.delete()
+        MediaScannerConnection.scanFile(ctx, arrayOf(dest.path), null, null)
+        return FileProvider.getUriForFile(ctx, AUTHORITY, dest)
     }
 
     private fun toMediaStore(ctx: Context, src: File, mime: String): Uri? {

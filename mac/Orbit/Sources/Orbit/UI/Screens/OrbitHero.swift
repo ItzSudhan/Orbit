@@ -66,7 +66,7 @@ struct OrbitHero: View {
                         for slot in slots { drawBeam(g, center, slot, t, now: ctx.date) }
                     }
                     CoreNode(name: model.settings.deviceName, online: model.nodeRunning, t: t)
-                        .position(x: center.x, y: center.y + 22)
+                        .position(x: center.x, y: center.y - 22)
                     ForEach(slots) { slot in
                         PlanetView(device: slot.device, depth: slot.depth,
                                    selected: model.selectedDeviceId == slot.id,
@@ -74,7 +74,7 @@ struct OrbitHero: View {
                                    active: isActive(slot.id, at: ctx.date), t: t,
                                    hovered: Binding(get: { hovered == slot.id }, set: { hovered = $0 ? slot.id : (hovered == slot.id ? nil : hovered) }),
                                    dropTarget: Binding(get: { dropTarget == slot.id }, set: { dropTarget = $0 ? slot.id : (dropTarget == slot.id ? nil : dropTarget) }))
-                            .position(x: slot.point.x, y: slot.point.y + 30)
+                            .position(x: slot.point.x, y: slot.point.y + 44)
                             .zIndex(slot.depth)
                     }
                     if model.devices.isEmpty {
@@ -109,7 +109,15 @@ struct OrbitHero: View {
         }
         // Start the first paired device at the bottom of its orbit (like the reference), then drift slowly.
         place(inner, radius: maxR * ringFractions[2], speed: 0.18, offset: .pi / 2)
-        place(outer, radius: maxR * ringFractions[3], speed: 0.14, offset: .pi * 1.5)
+        // Nearby (unpaired) devices: alternate upper-left / upper-right of the outer ring, never top-centre
+        // (where they'd sit on the Mac's orb).
+        for (i, d) in outer.enumerated() {
+            let step = Double(i / 2) * 0.13 * .pi
+            let base = i % 2 == 0 ? 1.16 * .pi + step : 1.84 * .pi - step
+            let a = base + 0.05 * sin(phase * 0.14 + Double(i) * 1.3)
+            let r = maxR * ringFractions[3]
+            out.append(PlanetSlot(device: d, point: CGPoint(x: center.x + cos(a) * r, y: center.y + sin(a) * r * squash), depth: (sin(a) + 1) / 2))
+        }
         return out
     }
 
@@ -168,8 +176,8 @@ struct OrbitHero: View {
         let d = slot.device
         guard d.paired, d.connected else { return }
         let active = isActive(d.id, at: now)
-        let p = CGPoint(x: slot.point.x, y: slot.point.y + 30)
-        let from = CGPoint(x: c.x, y: c.y + 22)
+        let p = CGPoint(x: slot.point.x, y: slot.point.y + 14)
+        let from = CGPoint(x: c.x, y: c.y - 46)
         let color = Theme.transport(d.activeTransport)
         var line = Path()
         line.move(to: from)
@@ -195,7 +203,7 @@ struct OrbitHero: View {
     private func drawCoreHalo(_ g: GraphicsContext, _ c: CGPoint, _ t: Double, now: Date) {
         let anyActive = model.devices.keys.contains { isActive($0, at: now) }
         let period = anyActive ? 1.8 : 5.0
-        let cc = CGPoint(x: c.x, y: c.y + 22)
+        let cc = CGPoint(x: c.x, y: c.y - 46)
         for i in 0..<2 {
             let f = ((t / period) + Double(i) / 2).truncatingRemainder(dividingBy: 1)
             let r = 70 + f * 110

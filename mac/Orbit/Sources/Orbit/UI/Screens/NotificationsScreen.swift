@@ -98,8 +98,7 @@ struct NotificationCard: View {
             }
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.fg.opacity(hover ? 0.08 : 0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.fg.opacity(0.08)))
+        .tile(20, hover: hover)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
     }
 

@@ -107,10 +107,28 @@ class OrbitAccessibilityService : AccessibilityService() {
             "quicksettings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
             "lock" -> Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
             "screenshot" -> Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+            "backspace" -> editFocused { cur -> if (cur.isEmpty()) null else cur.dropLast(1) }
+            "enter" -> {
+                val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                if (node != null && Build.VERSION.SDK_INT >= 30 &&
+                    node.actionList.any { it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id }
+                ) node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                else editFocused { it + "\n" }
+            }
             "volume_up" -> { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI); true }
             "volume_down" -> { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI); true }
             else -> false
         }
+    }
+
+    /** Rewrites the focused editable field's text; [f] returns null to do nothing. */
+    private fun editFocused(f: (String) -> String?): Boolean {
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable) return false
+        val current = if (Build.VERSION.SDK_INT >= 26 && node.isShowingHintText) "" else node.text?.toString().orEmpty()
+        val next = f(current) ?: return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, next) }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     /** Appends [text] to the focused editable field. */
@@ -128,8 +146,8 @@ class OrbitAccessibilityService : AccessibilityService() {
     /** API 30+: screenshot without a consent dialog. Callback on the main thread. */
     @RequiresApi(30)
     fun screenshot(onResult: (Bitmap?) -> Unit) {
-        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
-            override fun onSuccess(result: ScreenshotResult) {
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                 val hw = result.hardwareBuffer
                 val bmp = runCatching {
                     Bitmap.wrapHardwareBuffer(hw, result.colorSpace)?.copy(Bitmap.Config.ARGB_8888, false)

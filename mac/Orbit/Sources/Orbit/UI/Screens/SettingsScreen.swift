@@ -103,6 +103,14 @@ struct SettingsScreen: View {
                     row("Open links shared from phone automatically") { Toggle("", isOn: $s.openSharedUrls).toggleStyle(.switch).tint(Theme.cyan) }
                     row("Share Music / Spotify with phone") { Toggle("", isOn: $s.shareMacMedia).toggleStyle(.switch).tint(Theme.cyan) }
                     row("Allow remote mouse & keyboard") { Toggle("", isOn: $s.remoteInput).toggleStyle(.switch).tint(Theme.cyan) }
+                    row("Allow phone to view this screen") { Toggle("", isOn: $s.allowScreenSharing).toggleStyle(.switch).tint(Theme.cyan) }
+                    row("Allow phone to browse this Mac") { Toggle("", isOn: $s.allowFileBrowsing).toggleStyle(.switch).tint(Theme.cyan) }
+                    if s.allowFileBrowsing {
+                        Text("Shared: Home, Desktop, Documents, Downloads and /Volumes. Anything outside these is refused.")
+                            .font(.caption).foregroundStyle(Color.fg.opacity(0.45))
+                    }
+                    row("Allow phone to shut down / restart this Mac") { Toggle("", isOn: $s.allowPowerControl).toggleStyle(.switch).tint(Theme.cyan) }
+                    row("Pause Mac media when a call comes in") { Toggle("", isOn: $s.pauseMediaOnCall).toggleStyle(.switch).tint(Theme.cyan) }
                 }
 
                 card("Permissions", icon: "lock.shield") {
@@ -112,6 +120,8 @@ struct SettingsScreen: View {
                     }
                     PermissionRow(icon: "cursorarrow.motionlines", title: "Accessibility", detail: "Remote input from the phone (mouse, keyboard)",
                                   granted: model.input.trusted) { model.input.promptForAccess() }
+                    PermissionRow(icon: "rectangle.dashed.badge.record", title: "Screen Recording", detail: "Let your phone take screenshots of and watch this screen",
+                                  granted: model.screen.permission) { model.screen.requestPermission() }
                     PermissionRow(icon: "dot.radiowaves.right", title: "Bluetooth", detail: "Link over Bluetooth LE when Wi-Fi isn't around",
                                   granted: model.bluetooth.authorization == .allowedAlways) {
                         s.bluetoothEnabled = true
@@ -140,6 +150,7 @@ struct SettingsScreen: View {
         }
         .onAppear {
             model.input.refreshTrust()
+            model.screen.refreshPermission()
             launchAtLogin = SMAppService.mainApp.status == .enabled
             UNStatus.check { notifAuthorized = $0 }
         }

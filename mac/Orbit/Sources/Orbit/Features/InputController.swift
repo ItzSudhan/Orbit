@@ -9,6 +9,9 @@ final class InputController {
     @ObservationIgnored weak var model: AppModel?
     var trusted = AXIsProcessTrusted()
     var lastEventAt: Date?
+    /// Presentation remote: last arrow / page key from the phone.
+    var presenterKey: String?
+    var presenterAt: Date?
 
     @ObservationIgnored private var dragging = false
     @ObservationIgnored private var warnedUntrusted = false
@@ -45,7 +48,11 @@ final class InputController {
         case "input.drag": drag(start: body.str("state") == "start")
         case "input.scroll": scroll(dx: body.num("dx") ?? 0, dy: body.num("dy") ?? 0)
         case "input.text": typeText(body.str("text") ?? "")
-        case "input.key": key(body.str("key") ?? "", modifiers: (body["modifiers"] as? [String]) ?? [])
+        case "input.key":
+            let k = body.str("key") ?? ""
+            if ["left", "right", "up", "down", "pageup", "pagedown"].contains(k) { presenterKey = k; presenterAt = .now }
+            key(k, modifiers: (body["modifiers"] as? [String]) ?? [])
+        case "input.pointer": pointer(x: body.num("x") ?? 0.5, y: body.num("y") ?? 0.5)
         default: break
         }
     }
@@ -75,6 +82,14 @@ final class InputController {
         let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
         e?.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx))
         e?.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy))
+        e?.post(tap: .cghidEventTap)
+    }
+
+    /// Absolute normalized position on the main display (live-view tap-to-click).
+    private func pointer(x: Double, y: Double) {
+        let b = CGDisplayBounds(CGMainDisplayID())
+        let p = CGPoint(x: b.minX + max(0, min(1, x)) * (b.width - 1), y: b.minY + max(0, min(1, y)) * (b.height - 1))
+        let e = CGEvent(mouseEventSource: source, mouseType: dragging ? .leftMouseDragged : .mouseMoved, mouseCursorPosition: p, mouseButton: .left)
         e?.post(tap: .cghidEventTap)
     }
 

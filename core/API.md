@@ -112,6 +112,8 @@ TransferInfo {
   size: UInt64, mime: String, bytesTransferred: UInt64, state: TransferState,
   path: String?    // outgoing: source path; incoming: final path once .completed
   error: String?
+  purpose: String?   // v1.1: "screenshot" | "photo" | "fs" | "share"; nil = user send
+  targetDir: String? // v1.1: folder the sender asked to upload into (fs.put). Advisory only
 }
 ```
 
@@ -178,6 +180,9 @@ every `throws` method can throw `OrbitException`.
 | `findMyPhone(deviceId: String) throws` | `findmyphone` (send `findmyphone.stop` via `sendPacket`) |
 | `sendFile(deviceId: String, path: String) throws -> String` | returns transfer id; progress via `onTransfer`. File must be readable by path (Android: copy content:// URIs to cache first) |
 | `sendFiles(deviceId: String, paths: [String]) throws -> [String]` | one transfer per file |
+| `sendFileWithOptions(deviceId: String, path: String, purpose: String?, targetDir: String?) throws -> String` | v1.1: adds `purpose` / `targetDir` to `file.offer` (§6b). Use `purpose: "screenshot"` for `screen.capture` replies, `"photo"` for `camera.capture`, `"fs"` for `fs.get`, `targetDir` for `fs.put` uploads |
+| `sendFrame(deviceId: String, channel: UInt8, data: Data) throws` | v1.1 live frame (§6b, plaintext `0x03`). Returns immediately. **Latest-wins per (device, channel)**: an older unsent frame on that channel is dropped. Packets always go out first; frames and file chunks alternate. Paired devices only (`NotPaired`/`NotConnected`), max ~1 MiB (`InvalidArgument`). Kotlin: `channel: UByte`, `data: ByteArray` |
+| `setFrameListener(listener: FrameListener?)` | v1.1: register/clear the receiver of inbound live frames (frames are dropped while none is set) |
 | `acceptTransfer(transferId: String) throws` / `rejectTransfer(transferId: String) throws` | for `.pending` incoming offers |
 | `cancelTransfer(transferId: String) throws` | either direction; notifies the peer |
 | `transfers() -> [TransferInfo]` | active + last 200 finished |
@@ -186,9 +191,40 @@ every `throws` method can throw `OrbitException`.
 
 Free functions: `orbitCoreVersion() -> String`, `orbitProtocolVersion() -> UInt32`.
 
+v1.1 packets (`fs.*`, `screen.*`, `remote.*`, `sms.*`, `contacts*`, `camera.capture`,
+`system.volume*`, `connectivity`, `phone.ringer`, `dnd`, `input.pointer`) need no special API:
+send them with `sendPacket` and receive them in `onPacket`. Like every app packet they only flow on
+**paired** sessions: unpaired sessions carry only `pair.*` and `device.info` (§5).
+
 Packet bodies for `sendPacket` / `onPacket` follow PROTOCOL.md §6 exactly, e.g.
 `notification` `{"id","appId","appName","title","text","time","dismissable","replyable","actions":[…]}`,
 `media.action` `{"action":"playpause"}`, `input.move` `{"dx":1.5,"dy":-2}`.
+
+## 5b. Live frames and FrameListener (v1.1)
+
+`FrameListener` is a separate callback interface (not a new `NodeListener` method, so existing
+`NodeListener` implementations keep compiling). Register it with `setFrameListener`.
+
+| Method | When |
+|---|---|
+| `onFrame(deviceId: String, channel: UInt8, data: Data)` (Kotlin: `UByte`, `ByteArray`) | a live frame from a paired device. Channel `1` = screen: `width(u16 BE) ‖ height(u16 BE) ‖ JPEG` |
+
+Threading: `onFrame` runs on its own thread, **`orbit-frames`**, never on `orbit-events`, so a
+slow frame consumer can't delay packet/device events. Delivery is latest-wins per (device,
+channel): while `onFrame` is running, newer frames replace undelivered older ones. A slow UI
+gets fewer frames, but never stale ones, and nothing queues up. Decode the image or hop to the
+main thread inside the callback as you like. Frames are dropped while no listener is set.
+
+Streaming flow (§6b): the viewer sends `screen.stream.start {maxWidth, fps, quality}` with
+`sendPacket`. The streaming side receives it in `onPacket`, then calls
+`sendFrame(viewer, 1, header + jpeg)` per captured frame at its own pace (it never needs to
+throttle for the network, because latest-wins drops what can't be sent), and reports
+`screen.stream.state {active}`. It stops on `screen.stream.stop`.
+
+**Receiving files with `targetDir`:** the core never writes outside `downloadDir` and never
+interprets a peer-supplied path. `TransferInfo.targetDir` is only a hint. When the transfer is
+`.completed`, the app decides whether to honor it (for example, only into folders it exposed via
+`fs.list`) and moves `TransferInfo.path` there itself.
 
 ## 6. Flows
 
@@ -273,6 +309,31 @@ let qr = try node.pairingQrUri()          // render as QR
 try node.sendClipboard(deviceId: phoneId, text: "hello")
 do { try node.sendPing(deviceId: phoneId, message: nil) }
 catch OrbitError.NotConnected(let message) { print(message) }
+```
+
+Live frames (v1.1):
+
+```swift
+final class ScreenView: FrameListener, @unchecked Sendable {
+    func onFrame(deviceId: String, channel: UInt8, data: Data) {   // thread "orbit-frames"
+        guard channel == 1, data.count > 4 else { return }
+        let w = Int(data[0]) << 8 | Int(data[1]), h = Int(data[2]) << 8 | Int(data[3])
+        let image = NSImage(data: data.dropFirst(4))
+        DispatchQueue.main.async { /* show image (w×h) */ _ = (w, h, image) }
+    }
+}
+let screen = ScreenView()
+node.setFrameListener(listener: screen)
+try node.sendPacket(deviceId: phoneId, packetType: "screen.stream.start",
+                    bodyJson: #"{"maxWidth":1280,"fps":15,"quality":60}"#)
+
+// Streaming side, per captured JPEG:
+var header = Data([UInt8(w >> 8), UInt8(w & 0xff), UInt8(h >> 8), UInt8(h & 0xff)])
+header.append(jpeg)
+try node.sendFrame(deviceId: viewerId, channel: 1, data: header)
+
+// Reply to screen.capture:
+_ = try node.sendFileWithOptions(deviceId: peerId, path: pngPath, purpose: "screenshot", targetDir: nil)
 ```
 
 BLE sink with CoreBluetooth (`CBL2CAPChannel` from `peripheralManager(_:didOpen:error:)`):
@@ -395,6 +456,29 @@ node.sendBattery(level = 80u, charging = false)
 try { node.sendClipboard(macId, "hello") } catch (e: OrbitException.NotConnected) { /* … */ }
 node.pairFromQr(scannedText)     // from the QR scanner
 // onDestroy: node.stop(); node.close()
+```
+
+Live frames (v1.1):
+
+```kotlin
+class ScreenFrames : FrameListener {
+    override fun onFrame(deviceId: String, channel: UByte, data: ByteArray) {   // thread "orbit-frames"
+        if (channel.toInt() != 1 || data.size <= 4) return
+        val w = (data[0].toInt() and 0xff shl 8) or (data[1].toInt() and 0xff)
+        val h = (data[2].toInt() and 0xff shl 8) or (data[3].toInt() and 0xff)
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(data, 4, data.size - 4)
+        // post bmp (w×h) to the UI
+    }
+}
+node.setFrameListener(ScreenFrames())
+
+// Streaming side (e.g. MediaProjection → JPEG), per frame:
+val frame = byteArrayOf((w shr 8).toByte(), w.toByte(), (h shr 8).toByte(), h.toByte()) + jpeg
+node.sendFrame(macId, 1u, frame)
+
+// Reply to camera.capture / fs.get / upload into a Mac folder:
+node.sendFileWithOptions(macId, photoPath, purpose = "photo", targetDir = null)
+node.sendFileWithOptions(macId, path, purpose = null, targetDir = "/Users/sudhan/Desktop")
 ```
 
 BLE sink with `BluetoothSocket` (from `device.createInsecureL2capChannel(psm)`; connect it on a

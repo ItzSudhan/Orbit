@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import OrbitCore
 
@@ -68,4 +69,36 @@ extension Dictionary where Key == String, Value == Any {
         return nil
     }
     func bool(_ k: String) -> Bool? { (self[k] as? NSNumber)?.boolValue }
+}
+
+/// Live frames (§6b) on the core's `orbit-frames` thread. Decodes JPEG off-main and coalesces
+/// UI updates (latest wins) so a fast stream never floods the main queue.
+final class FrameBridge: FrameListener, @unchecked Sendable {
+    private let deliver: @MainActor (String, NSImage, CGSize) -> Void
+    private let lock = NSLock()
+    private var latest: (String, NSImage, CGSize)?
+    private var scheduled = false
+
+    init(deliver: @escaping @MainActor (String, NSImage, CGSize) -> Void) { self.deliver = deliver }
+
+    func onFrame(deviceId: String, channel: UInt8, data: Data) {
+        guard channel == 1, let (img, size) = PhoneController.decode(data) else { return }
+        let schedule: Bool = lock.withLock {
+            latest = (deviceId, img, size)
+            if scheduled { return false }
+            scheduled = true
+            return true
+        }
+        guard schedule else { return }
+        let deliver = self.deliver
+        DispatchQueue.main.async {
+            let f: (String, NSImage, CGSize)? = self.lock.withLock {
+                let l = self.latest
+                self.latest = nil
+                self.scheduled = false
+                return l
+            }
+            if let f { MainActor.assumeIsolated { deliver(f.0, f.1, f.2) } }
+        }
+    }
 }

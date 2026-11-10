@@ -119,6 +119,9 @@ struct OnboardingView: View {
                 PermissionRow(icon: "cursorarrow.motionlines", title: "Accessibility", detail: "Let the phone act as a trackpad & keyboard", granted: model.input.trusted) {
                     model.input.promptForAccess()
                 }
+                PermissionRow(icon: "rectangle.dashed.badge.record", title: "Screen Recording", detail: "View this screen from your phone, one-tap screenshots", granted: model.screen.permission) {
+                    model.screen.requestPermission()
+                }
                 PermissionRow(icon: "network", title: "Local Network", detail: "Find and connect to your phone on Wi-Fi", granted: model.nodeRunning) {
                     model.node?.networkChanged()
                 }
@@ -134,6 +137,7 @@ struct OnboardingView: View {
         }
         .onReceive(Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()) { _ in
             model.input.refreshTrust()
+            model.screen.refreshPermission()
             model.bluetooth.authorization = CBManager.authorization
         }
     }

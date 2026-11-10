@@ -26,3 +26,4 @@ node_modules/
 .dev.vars
 *.keystore
 *.jks
+/dist/

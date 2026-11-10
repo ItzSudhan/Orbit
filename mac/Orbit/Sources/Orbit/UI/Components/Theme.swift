@@ -173,7 +173,7 @@ struct GlassModifier: ViewModifier {
                 .shadow(color: .black.opacity(0.35), radius: 24, y: 12)
         } else {
             content
-                .background(shape.fill(Color.white.opacity(0.92)))
+                .background(shape.fill(Color.white.opacity(0.98)))
                 .overlay(shape.strokeBorder(Color.white, lineWidth: 1))
                 .clipShape(shape)
                 .shadow(color: Color.cardShadow, radius: 30, y: 14)

@@ -99,37 +99,63 @@ Native SwiftUI app (macOS 15+, Swift 6 strict concurrency) built as a Swift pack
 and file transfer stay in the Rust core; the app bridges platform features.
 
 ```sh
-mac/build.sh                 # builds the core bindings if missing/stale, the app, icon, Info.plist,
-                             # ad-hoc signature → mac/build/Orbit.app
-mac/build.sh --debug         # debug build;  --core forces a core rebuild;  ORBIT_UNIVERSAL=1 for arm64+x86_64
+mac/build.sh                 # builds the core bindings if missing/stale (universal), the app, icon,
+                             # Info.plist, ad-hoc signature → mac/build/Orbit.app
+mac/build.sh --debug         # debug build;  --core forces a core rebuild
+ORBIT_ARM64_ONLY=1 mac/build.sh   # faster arm64-only core;  ORBIT_UNIVERSAL=1 also builds the app universal
 open mac/build/Orbit.app
 tail -f ~/Library/Application\ Support/Orbit/orbit.log     # or: log stream --predicate 'subsystem == "dev.orbit.mac"'
 ```
 
+Look: light, airy default (white cards, soft lavender shadows, periwinkle accent) with the orbit
+scene (this Mac as a glowing orb, devices orbiting with mint glow rings, travelling satellites,
+data-flow beams while transferring; drop files on a device to send). Settings → Appearance:
+Light (default) / Dark (animated aurora + glass) / System.
+
 Layout: `Sources/Orbit/App` (entry, menu bar extra, Services/Open-With handlers),
 `Model` (`AppModel` — `@Observable` MainActor wrapper of `OrbitNode`; `OrbitBridge` hops listener
-callbacks to the main queue; `AppSettings` in UserDefaults), `Features` (Clipboard, Notifications,
-Media, Input, Commands, Battery, Bluetooth, FindMy, NetworkMonitor, DebugHooks), `UI` (aurora
-background, glass components, the orbit visualization, screens). `Support/` holds the Info.plist,
-entitlements and the CoreGraphics icon renderer.
+callbacks to the main queue; `FrameBridge` decodes live frames off-main; `AppSettings` in
+UserDefaults), `Features` (Clipboard, Notifications, Media, Input, Commands, Battery, Bluetooth,
+FindMy, NetworkMonitor, ScreenShare, Phone, Files, Messages, System, DebugHooks), `UI` (theme +
+components, the orbit scene, screens, overlays). `Support/` holds the Info.plist, entitlements and
+the CoreGraphics icon renderer.
 
 Storage: settings in UserDefaults (`dev.orbit.mac`), identity/paired store + log in
 `~/Library/Application Support/Orbit`, downloads in `~/Downloads/Orbit` (configurable).
 
-Features: menu bar extra + main window; discovery, numeric-comparison and QR pairing, unpair;
-device dashboard (active/live transports, Tailscale hint, battery ring, last seen); two-way
-clipboard sync; notification mirroring with reply/actions/dismiss + in-app feed; file drag & drop
-(onto a planet, the drop zone, the Dock icon, or Finder → Services → "Send to Phone with Orbit"),
-transfer list with progress/speed/cancel/reveal, manual accept when auto-accept is off;
-share URL/text both ways; find my phone both ways (full-screen alarm on the Mac); ping; remote
-input via CGEvent; phone media card + Music/Spotify exposed to the phone via AppleScript; custom
-shell commands + built-ins (lock, sleep, screen saver, mute); Mac battery broadcast; telephony
-banner; BLE L2CAP peripheral bridged to `attachStream`; `networkChanged()` on path changes/wake;
-onboarding with permission prompts; launch at login.
+Sections: Orbit (scene + device panel), Discover, Messages, Files, Phone screen, Notifications,
+Media, Transfers, Settings, plus Commands and an "All actions" sheet (Quick actions → See all, ⌘K)
+that lists every capability as a button.
 
-Permissions to grant: Notifications, Accessibility (remote input), Local Network, Bluetooth,
-Automation (Music/Spotify/System Events). The build is ad-hoc signed, so macOS may ask again for
-Accessibility after each rebuild (remove and re-add Orbit in System Settings if input stops).
+Features:
+- Core links: menu bar extra and main window; discovery, numeric-comparison and QR pairing, unpair;
+  device panel (live transports, Tailscale hint, battery ring, last seen, connectivity bars,
+  presenter state, phone system info).
+- Sync: two-way clipboard; notification mirroring with reply / actions / dismiss and an in-app feed.
+- Files: drag & drop (onto a planet, the drop zone, the Dock icon, or Finder → Services → "Send to
+  Phone with Orbit"), transfers with progress, speed and cancel; a Finder-like browser for the
+  phone's storage (grid/list, thumbnails, download, upload into the open folder).
+- Serving the phone (toggles in Settings): this Mac's Home / Desktop / Documents / Downloads /
+  Volumes, with paths outside them refused; Mac screenshot and live screen stream
+  (ScreenCaptureKit, channel-1 JPEG frames); tap-to-point (`input.pointer`).
+- Controlling the phone: live phone screen with click = tap, hold = long press, drag = swipe,
+  wheel = scroll, typing = text; back / home / recents / shade / volume / lock buttons;
+  one-click phone screenshot and camera photo (front/back) opening in a viewer.
+- Messages: SMS conversations, threads, compose/reply, live incoming SMS with inline-reply
+  notifications, and contact names and avatars.
+- Phone controls: volume, ringer mode, DND, lock, power menu, ring.
+- This Mac: `system.power` from the phone (shutdown, restart, logout, sleep, lock, screensaver,
+  display sleep, power menu) with a cancellable countdown banner; `system.info` and
+  `system.volume` answers.
+- Also: share URL/text both ways; find my phone both ways (full-screen alarm on the Mac); ping;
+  remote mouse and keyboard via CGEvent; phone media card, with Music/Spotify exposed to the phone;
+  custom shell commands plus built-ins; Mac battery; telephony banner (Mac media pauses during
+  calls); BLE L2CAP peripheral; `networkChanged()` on network change; onboarding; launch at login.
+
+Permissions to grant: Notifications, Accessibility (remote input), Screen Recording (phone views
+or screenshots the Mac), Local Network, Bluetooth, Automation (Music/Spotify/System Events, also
+used for shutdown/restart/logout). The build is ad-hoc signed, so macOS may ask again for
+Accessibility / Screen Recording after a rebuild (remove and re-add Orbit if they stop working).
 
 Testing with `orbit-cli` as a fake phone (isolated data dir + defaults suite, auto-accept pairing,
 debug command file):
@@ -138,9 +164,9 @@ debug command file):
 open -n --env ORBIT_DATA_DIR=/tmp/orbit-test --env ORBIT_DEBUG=1 --env ORBIT_AUTO_ACCEPT_PAIR=1 \
      --env ORBIT_SKIP_ONBOARDING=1 mac/build/Orbit.app
 cargo run -p orbit-cli -- run --name "Pixel 9" --type phone --platform android --port 47830 --auto-accept
-#   then in the CLI: pair <mac-id-prefix>, ping …, clip …, packet … notification {…}, send … <file>
+#   then in the CLI: pair <mac-id-prefix>, ping …, clip …, packet <mac> <type> {…}, send … <file>
 echo "send /path/to/file" > /tmp/orbit-test/debug.cmd   # app → phone; also: ping, clip, url, text,
-                                                        # findphone, section <name>, qr, state, quit
+        # findphone, section <name>, qr, actions, viewer <png>, appearance <light|dark|system>, state, quit
 cat /tmp/orbit-test/debug-state.json                    # devices, transfers, notifications, clipboard…
 ```
 
@@ -148,4 +174,39 @@ Other env vars: `ORBIT_PORT`, `ORBIT_VERBOSE=1`. Screenshots: `mac/screenshots/`
 
 ## Android app (`android/`)
 
-_To be filled in by the Android app agent._
+Native Kotlin + Jetpack Compose (single activity, Navigation, Material 3, light "orbit" design
+matching the Mac app). All protocol, crypto, networking and file transfer come from `orbit-core`
+through the UniFFI Kotlin bindings (JNA). App id `dev.orbit.android`, minSdk 26 (BLE L2CAP on 29+),
+compile/target SDK 36, AGP 9.2.1 / Gradle 9.4.1 / Kotlin 2.2.10.
+
+```sh
+android/build.sh            # scripts/build-android.sh, then ./gradlew :app:assembleDebug
+android/build.sh all        # debug + release (R8, signed with the debug key so it sideloads)
+cd android && ./gradlew assembleDebug    # if the core libs/bindings are already generated
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Needs JDK 17 (`JAVA_HOME`), the Android SDK (`android/local.properties` → `sdk.dir`, gitignored),
+and the NDK + `cargo-ndk` for the core build.
+
+Layout (`android/app/src/main/java/dev/orbit/android/`):
+
+| Path | What |
+|---|---|
+| `service/OrbitService` | Foreground service (connectedDevice) owning the `OrbitNode`: multicast lock, network callback → `networkChanged()`, battery reporting, clipboard auto-send, persistent notification with quick actions. Starts on app open and on boot |
+| `service/OrbitListener` | `NodeListener` + `FrameListener` → StateFlows in `data/OrbitRepository`; routes every §6/§6b packet |
+| `feature/` | Notification mirroring + phone media (`NotificationMirrorService`, `PhoneMediaBridge`), clipboard (activity trick + QS tile), share target, find-my-phone ringer, file store (Downloads/Orbit via MediaStore), telephony, BLE L2CAP bridge to `attachStream` |
+| `feature/remote/` | The Mac controlling the phone: accessibility remote input, MediaProjection screen stream / screenshots, SMS & contacts, camera capture, volume / ringer / DND / connectivity, phone file server, power & sysinfo |
+| `ui/` | Compose screens: Orbit home (orbit scene, device card, quick actions, drop zone, now playing), Discover/pairing (QR via CameraX + ML Kit, address, link), Mac screen (live view + control), Mac files, Media + Mac volume, Transfers, Touchpad / keyboard / slides, Commands, Power, Find, Notifications, Settings, onboarding, all-actions sheet |
+
+Permissions the user grants in onboarding or Settings: notifications, notification access
+(mirroring + media), Accessibility (remote control), All files access (file browsing), SMS &
+contacts, phone/call log, camera, nearby devices (BLE), Do Not Disturb access, and the
+battery-optimization exemption. SMS, call log and all-files access are restricted by Play policy,
+so these builds are meant to be **sideloaded only**.
+
+Debug builds include a test hook driven from adb (`dev.orbit.android/.debug.DebugReceiver`, action
+`dev.orbit.android.DEBUG`, extras `cmd`/`arg`/`arg2`: `autopair on`, `connect host:port`,
+`pair first`, `ping`, `clip`, `send <path>`, `packet <type> <json>`, `pairqr <uri>` …), so you can
+pair it with `orbit-cli` from the emulator (`10.0.2.2`). Screenshots: `android/screenshots/`.
+

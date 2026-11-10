@@ -82,6 +82,20 @@ final class NotificationController: NSObject {
         center.add(req) { err in if let err { Log.warn("post notification failed: \(err.localizedDescription)") } }
     }
 
+    func postSMS(deviceId: String, threadId: String, address: String, name: String, body: String) {
+        registerCategory(id: "orbit.sms", actions: [
+            UNTextInputNotificationAction(identifier: Self.replyAction, title: "Reply", options: [], textInputButtonTitle: "Send", textInputPlaceholder: "Message"),
+        ], options: [])
+        let c = UNMutableNotificationContent()
+        c.title = name
+        c.body = body
+        c.sound = .default
+        c.categoryIdentifier = "orbit.sms"
+        c.threadIdentifier = "sms:\(threadId)"
+        c.userInfo = ["deviceId": deviceId, "smsAddress": address, "smsThread": threadId]
+        center.add(UNNotificationRequest(identifier: "sms:\(threadId):\(UUID().uuidString)", content: c, trigger: nil))
+    }
+
     func postSimple(id: String, title: String, body: String, userInfo: [String: String] = [:], sound: Bool = false) {
         let c = UNMutableNotificationContent()
         c.title = title
@@ -106,6 +120,16 @@ final class NotificationController: NSObject {
         }
         if let s = info["url"] as? String, let url = URL(string: s), !model.settings.openSharedUrls {
             NSWorkspace.shared.open(url)
+            return
+        }
+        if let address = info["smsAddress"] as? String, let deviceId = info["deviceId"] as? String {
+            if action == Self.replyAction, let text, !text.isEmpty {
+                model.messages.send(deviceId, to: address, text: text, threadId: info["smsThread"] as? String)
+            } else {
+                NSApp.activate()
+                model.section = .messages
+                if let t = info["smsThread"] as? String { model.messages.open(deviceId, threadId: t) }
+            }
             return
         }
         guard let deviceId = info["deviceId"] as? String, let id = info["notifId"] as? String else {

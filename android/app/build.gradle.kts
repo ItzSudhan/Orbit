@@ -27,9 +27,6 @@ android {
             // Signed with the debug key so `assembleRelease` produces an installable APK.
             signingConfig = signingConfigs.getByName("debug")
         }
-        debug {
-            applicationIdSuffix = ""
-        }
     }
 
     compileOptions {
