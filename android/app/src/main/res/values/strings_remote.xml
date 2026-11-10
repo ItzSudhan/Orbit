@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="remote_accessibility_label">Orbit remote control</string>
+    <string name="remote_accessibility_description">Lets your paired Mac tap, swipe, type and press system buttons on this phone, and take screenshots without a prompt. Orbit only acts on commands from your paired, end-to-end encrypted Mac.</string>
+</resources>

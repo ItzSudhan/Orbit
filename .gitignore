@@ -1,0 +1,28 @@
+/target/
+**/.DS_Store
+# Build outputs of scripts/build-apple.sh and scripts/build-android.sh (regenerate with the scripts)
+/mac/OrbitCore/OrbitCoreFFI.xcframework/
+/mac/OrbitCore/Sources/OrbitCore/orbit_core.swift
+/mac/OrbitCore/.build/
+/android/app/src/main/jniLibs/
+/android/app/src/main/java/uniffi/
+
+# App build outputs and local config
+/mac/build/
+/mac/Orbit/.build/
+.build/
+.swiftpm/
+/android/build/
+/android/app/build/
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+.gradle/
+.idea/
+*.iml
+captures/
+node_modules/
+.wrangler/
+.dev.vars
+*.keystore
+*.jks

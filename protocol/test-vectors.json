@@ -1,0 +1,32 @@
+{
+  "description": "Orbit protocol v1 test vectors. Device A and B. See PROTOCOL.md §4, §7.",
+  "a": {
+    "staticPriv": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "staticPub": "c306fb0ef2bf8b7f93bad98155fa37daec74db0c4cbeda6c6f1dba9d36558252",
+    "staticPubB64": "wwb7DvK/i3+TutmBVfo32ux02wxMvtpsbx26nTZVglI=",
+    "deviceId": "f6b45be30e5984010ad3e80b225eb69e",
+    "ephemeralPriv": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
+    "ephemeralPub": "bfda3768f927db529fe9f0f6ee4ba469e432c93bb6fbb8ed5d04e87ed0a45d7b"
+  },
+  "b": {
+    "staticPriv": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "staticPub": "db48257e1237976a74ad8cfedca00213408fe89ac6251f1b930245f242b5c31a",
+    "staticPubB64": "20glfhI3l2p0rYz+3KACE0CP6JrGJR8bkwJF8kK1wxo=",
+    "deviceId": "3fa76f6244743c27a452a7388b210042",
+    "ephemeralPriv": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
+    "ephemeralPub": "c687135f1e118c6f85eaefea7e4a840fc1f73614d16a39b2b02674ab022cc131"
+  },
+  "ikm": "11bb85015af2f6788f8c6a271858e28f2dbef774047a8522e10ce1f2e8ee33649502af7a4b678841b839429623a09a23f6cc551836e48a52c0e4faf4b9d3b06e",
+  "salt": "fd6c5dd38c9bf16f57bc4cfc477c80041db03e462692ec8c3ad550c542613fa0",
+  "aEphemeralIsLo": true,
+  "kLo": "2b480a976e1799a5100c8a3dff14ccdf8413f262f3a944c6c1df3b96c115ce6d",
+  "kHi": "482b2cbeac7edf223e740334ab806609f644c0efa49f4976c95c1a61079879b7",
+  "sas": "837329",
+  "roomId": "b71ded751fc3b7a8f9027832ec536ea2",
+  "pairRoomIdForA": "ccd7dc651dde6e507ea2f6657cde9664",
+  "encryptedFrameFromA": {
+    "nonce": "000102030405060708090a0b",
+    "plaintext": "017b226964223a2230303030303030302d303030302d343030302d383030302d303030303030303030303030222c2274797065223a2270696e67222c22626f6479223a7b226d657373616765223a226869227d7d",
+    "frame": "01000102030405060708090a0bfea07e964367fa223646f3c2cfb7713526f004c131b596baf2d29366489beff19eb849e6ae2e97437f0df5206d0dda573f287a42c09cd812a4791558a0986928ad67428d37f934394cc41044c494ab4575f627b71ce143b0e6b49b926d0cf869e933d9bb"
+  }
+}

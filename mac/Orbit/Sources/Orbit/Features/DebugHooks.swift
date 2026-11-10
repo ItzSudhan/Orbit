@@ -1,0 +1,92 @@
+import AppKit
+
+/// Testing aid, only active with `ORBIT_DEBUG=1`: polls `<dataDir>/debug.cmd` and runs each line.
+/// After every batch it writes `<dataDir>/debug-state.json` (devices, transfers, notifications…).
+///
+///   send <path> [path…] | ping | clip <text> | url <url> | text <text> | findphone
+///   section <orbit|transfers|notifications|media|commands|settings> | select <id-prefix>
+///   qr | qrclose | onboarding <on|off> | ring | stopring | pair <id-prefix> | state | quit
+@MainActor
+final class DebugHooks {
+    private unowned let model: AppModel
+    private var timer: Timer?
+    private var cmdURL: URL { AppSettings.dataDir.appendingPathComponent("debug.cmd") }
+    private var stateURL: URL { AppSettings.dataDir.appendingPathComponent("debug-state.json") }
+
+    init(model: AppModel) { self.model = model }
+
+    func start() {
+        guard ProcessInfo.processInfo.environment["ORBIT_DEBUG"] == "1" else { return }
+        Log.info("debug hooks enabled: \(cmdURL.path)")
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.poll() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func poll() {
+        guard let data = try? Data(contentsOf: cmdURL) else { return }
+        try? FileManager.default.removeItem(at: cmdURL)
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            run(line.trimmingCharacters(in: .whitespaces))
+        }
+        dumpState()
+    }
+
+    private func run(_ line: String) {
+        guard !line.isEmpty else { return }
+        Log.info("debug cmd: \(line)")
+        let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
+        let cmd = parts[0], arg = parts.count > 1 ? parts[1] : ""
+        let dev = model.primaryDevice?.id
+        switch cmd {
+        case "send": if let dev { model.sendFiles(arg.split(separator: " ").map { URL(fileURLWithPath: String($0)) }, to: dev) }
+        case "ping": if let dev { model.ping(dev) }
+        case "clip":
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(arg, forType: .string)
+        case "url": if let dev { model.shareURL(dev, arg) }
+        case "text": if let dev { model.shareText(dev, arg) }
+        case "findphone": if let dev { model.findPhone(dev) }
+        case "section": if let s = AppSection(rawValue: arg) { model.section = s }
+        case "select": model.selectedDeviceId = model.devices.keys.first { $0.hasPrefix(arg) }
+        case "pair": if let id = model.devices.keys.first(where: { $0.hasPrefix(arg) }) { model.requestPairing(id) }
+        case "qr": model.openQR()
+        case "qrclose": model.closeQR()
+        case "onboarding": model.showOnboarding = arg == "on"
+        case "ring": model.findMy.ring(from: "Debug", deviceId: "")
+        case "stopring": model.findMy.stop()
+        case "quit": NSApp.terminate(nil)
+        default: break
+        }
+    }
+
+    private func dumpState() {
+        let devices: [[String: Any]] = model.sortedDevices.map { d in
+            [
+                "id": d.id, "name": d.name, "paired": d.paired, "connected": d.connected,
+                "activeTransport": d.activeTransport.map { "\($0)" } ?? "",
+                "transports": d.transports.map { "\($0)" },
+                "battery": d.battery.map { ["level": Int($0.level), "charging": $0.charging] } ?? [:],
+            ]
+        }
+        let transfers: [[String: Any]] = model.sortedTransfers.map { t in
+            ["id": t.id, "name": t.info.name, "direction": "\(t.info.direction)", "state": "\(t.info.state)",
+             "bytes": t.info.bytesTransferred, "size": t.info.size, "path": t.info.path ?? ""]
+        }
+        let notifs: [[String: Any]] = model.notifications.map { ["id": $0.id, "app": $0.appName, "title": $0.title, "text": $0.text] }
+        let windows: [[String: Any]] = NSApp.windows.filter(\.isVisible).map { ["number": $0.windowNumber, "title": $0.title, "frame": NSStringFromRect($0.frame)] }
+        let state: [String: Any] = [
+            "selfId": model.selfId, "port": model.listenPort.map { Int($0) } ?? 0, "addresses": model.localAddresses,
+            "devices": devices, "transfers": transfers, "notifications": notifs,
+            "clipboard": NSPasteboard.general.string(forType: .string) ?? "",
+            "phoneMedia": model.media.phone.mapValues { "\($0.title) — \($0.artist) playing=\($0.playing)" },
+            "call": model.call.map { "\($0.event) \($0.contact ?? $0.number)" } ?? "",
+            "ringing": model.findMy.ringingFrom ?? "",
+            "windows": windows, "section": model.section.rawValue,
+            "accessibility": model.input.trusted, "ble": model.bluetooth.status,
+        ]
+        if let d = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
+            try? d.write(to: stateURL)
+        }
+    }
+}
