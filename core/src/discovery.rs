@@ -14,7 +14,11 @@ use crate::types::LogLevel;
 
 pub const UDP_PORT: u16 = 47821;
 pub const MDNS_SERVICE: &str = "_orbit._tcp.local.";
-const ANNOUNCE_INTERVAL: Duration = Duration::from_secs(10);
+/// Announce quickly for a short burst after start / network change, then back off so an idle
+/// device doesn't keep waking the Wi-Fi radio.
+const ANNOUNCE_FAST: Duration = Duration::from_secs(10);
+const ANNOUNCE_SLOW: Duration = Duration::from_secs(60);
+const ANNOUNCE_FAST_COUNT: u32 = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,6 +113,7 @@ pub async fn run_udp(node: Arc<Inner>, port: u16, kick: Arc<Notify>, cancel: Can
     let sender = {
         let (node, sock, cancel, kick) = (node.clone(), sock.clone(), cancel.clone(), kick.clone());
         tokio::spawn(async move {
+            let mut fast_left = ANNOUNCE_FAST_COUNT;
             loop {
                 let msg = make_announce(&node);
                 for t in broadcast_targets() {
@@ -116,8 +121,10 @@ pub async fn run_udp(node: Arc<Inner>, port: u16, kick: Arc<Notify>, cancel: Can
                 }
                 tokio::select! {
                     _ = cancel.cancelled() => return,
-                    _ = tokio::time::sleep(ANNOUNCE_INTERVAL) => {}
-                    _ = kick.notified() => {}
+                    _ = tokio::time::sleep(if fast_left > 0 { ANNOUNCE_FAST } else { ANNOUNCE_SLOW }) => {
+                        fast_left = fast_left.saturating_sub(1);
+                    }
+                    _ = kick.notified() => fast_left = ANNOUNCE_FAST_COUNT,
                 }
             }
         })
@@ -168,12 +175,11 @@ impl Mdns {
         std::thread::Builder::new()
             .name("orbit-mdns".into())
             .spawn(move || {
-                while !cancel.is_cancelled() {
-                    let ev = match rx.recv_timeout(Duration::from_millis(500)) {
-                        Ok(ev) => ev,
-                        Err(mdns_sd::RecvTimeoutError::Timeout) => continue,
-                        Err(_) => break,
-                    };
+                // Blocks without waking; the channel closes when the daemon shuts down.
+                while let Ok(ev) = rx.recv() {
+                    if cancel.is_cancelled() {
+                        break;
+                    }
                     if let mdns_sd::ServiceEvent::ServiceResolved(info) = ev {
                         let Some(id) = info.get_property_val_str("id").map(str::to_string) else { continue };
                         if id == me || id.len() != 32 {

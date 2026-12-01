@@ -35,8 +35,8 @@ pub fn bind(preferred: Option<u16>) -> std::io::Result<std::net::TcpListener> {
 pub fn configure(stream: &TcpStream) {
     let _ = stream.set_nodelay(true);
     let ka = TcpKeepalive::new()
-        .with_time(Duration::from_secs(15))
-        .with_interval(Duration::from_secs(5));
+        .with_time(Duration::from_secs(45))
+        .with_interval(Duration::from_secs(10));
     #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
     let ka = ka.with_retries(3);
     let _ = SockRef::from(stream).set_tcp_keepalive(&ka);

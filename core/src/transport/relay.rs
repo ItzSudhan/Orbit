@@ -19,8 +19,8 @@ use crate::node::Inner;
 use crate::session::SessionHandle;
 use crate::types::{LogLevel, Transport};
 
-const PING_INTERVAL: Duration = Duration::from_secs(30);
-const RX_TIMEOUT: Duration = Duration::from_secs(75);
+const PING_INTERVAL: Duration = Duration::from_secs(50);
+const RX_TIMEOUT: Duration = Duration::from_secs(130);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 pub const CLOSE_ROOM_FULL: u16 = 4009;

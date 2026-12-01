@@ -26,7 +26,7 @@ use crate::transport::relay::{normalize_base, run_room, RoomKind, RoomSpec};
 use crate::transport::tcp;
 use crate::types::*;
 
-const DIAL_INTERVAL: Duration = Duration::from_secs(5);
+const DIAL_INTERVAL: Duration = Duration::from_secs(15);
 const DIAL_BACKOFF_START: Duration = Duration::from_secs(5);
 const DIAL_BACKOFF_MAX: Duration = Duration::from_secs(60);
 const DISCOVERY_TTL: Duration = Duration::from_secs(90);
@@ -1274,7 +1274,7 @@ impl Inner {
         loop {
             tokio::select! {
                 _ = cancel.cancelled() => return,
-                _ = tokio::time::sleep(Duration::from_secs(5)) => {}
+                _ = tokio::time::sleep(Duration::from_secs(20)) => {}
             }
             // Stale discovered devices.
             let mut gone = Vec::new();
