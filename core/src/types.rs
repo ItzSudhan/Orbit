@@ -36,6 +36,7 @@ impl DeviceType {
 pub enum Platform {
     Macos,
     Android,
+    Windows,
     /// Anything else (e.g. the CLI on Linux reports "linux").
     Other,
 }
@@ -45,6 +46,7 @@ impl Platform {
         match self {
             Platform::Macos => "macos",
             Platform::Android => "android",
+            Platform::Windows => "windows",
             Platform::Other => "other",
         }
     }
@@ -52,6 +54,7 @@ impl Platform {
         match s {
             "macos" => Platform::Macos,
             "android" => Platform::Android,
+            "windows" => Platform::Windows,
             _ => Platform::Other,
         }
     }

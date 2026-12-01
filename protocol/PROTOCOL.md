@@ -11,7 +11,7 @@ re-implement it; they talk to the core through UniFFI.
 
 - Each device has a long-term **X25519 static keypair**, generated on first launch and kept forever.
 - `deviceId` = lowercase hex of the first 16 bytes of `SHA-256(staticPublicKey)` (32 hex chars).
-- `deviceType`: `"desktop" | "laptop" | "phone" | "tablet"`. `platform`: `"macos" | "android"`.
+- `deviceType`: `"desktop" | "laptop" | "phone" | "tablet"`. `platform`: `"macos" | "android" | "windows"`.
 - Base64 in this spec = standard base64 with padding. Base64url (no padding) only in the QR code.
 
 ## 2. Ports and discovery

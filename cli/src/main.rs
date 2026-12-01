@@ -266,6 +266,7 @@ fn build(opts: &Opts) -> Result<(Arc<OrbitNode>, mpsc::Receiver<Note>), String> 
     let platform = match opts.platform.as_deref() {
         Some("macos") => Platform::Macos,
         Some("android") => Platform::Android,
+        Some("windows") => Platform::Windows,
         Some(_) => Platform::Other,
         None if cfg!(target_os = "macos") => Platform::Macos,
         None => Platform::Other,
