@@ -33,7 +33,6 @@ jobs:
       - name: Build DMG
         env:
           ORBIT_UNIVERSAL: "1"
-          ORBIT_SWIFT_BUILD_SYSTEM: native
         run: ORBIT_VERSION="${TAG#v}" scripts/package.sh --mac-only
       - run: mv dist/Orbit-*.dmg "dist/Orbit-${TAG#v}-macOS.dmg"
       - uses: actions/upload-artifact@v4

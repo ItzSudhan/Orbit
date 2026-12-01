@@ -51,14 +51,24 @@ if [[ $need_core == 1 ]]; then
 fi
 
 # 2. Swift app
-ARCH_ARGS=()
-if [[ "${ORBIT_UNIVERSAL:-0}" == 1 ]]; then ARCH_ARGS=(--arch arm64 --arch x86_64); fi
-# CI (Xcode 26.x SwiftPM) fails to link the static xcframework with the default swiftbuild engine
-# in universal builds; ORBIT_SWIFT_BUILD_SYSTEM=native works around it.
-if [[ -n "${ORBIT_SWIFT_BUILD_SYSTEM:-}" ]]; then ARCH_ARGS+=(--build-system "$ORBIT_SWIFT_BUILD_SYSTEM"); fi
-echo "==> swift build -c $CONFIG"
-swift build -c "$CONFIG" --package-path "$PKG" ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"}
-BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PKG" ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"} --show-bin-path)"
+# Universal: build each arch separately and lipo the binaries. (Older SwiftPM routes multi-`--arch`
+# builds through XCBuild, which fails to link the static xcframework.)
+if [[ "${ORBIT_UNIVERSAL:-0}" == 1 ]]; then
+  BIN_DIR="$OUT/.universal"
+  rm -rf "$BIN_DIR" && mkdir -p "$BIN_DIR"
+  SLICES=()
+  for arch in arm64 x86_64; do
+    echo "==> swift build -c $CONFIG ($arch)"
+    swift build -c "$CONFIG" --package-path "$PKG" --arch "$arch"
+    cp "$(swift build -c "$CONFIG" --package-path "$PKG" --arch "$arch" --show-bin-path)/Orbit" "$BIN_DIR/Orbit-$arch"
+    SLICES+=("$BIN_DIR/Orbit-$arch")
+  done
+  lipo -create "${SLICES[@]}" -output "$BIN_DIR/Orbit"
+else
+  echo "==> swift build -c $CONFIG"
+  swift build -c "$CONFIG" --package-path "$PKG"
+  BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PKG" --show-bin-path)"
+fi
 
 # 3. Icon (cached)
 ICON_DIR="$OUT/.icon"
