@@ -53,6 +53,9 @@ fi
 # 2. Swift app
 ARCH_ARGS=()
 if [[ "${ORBIT_UNIVERSAL:-0}" == 1 ]]; then ARCH_ARGS=(--arch arm64 --arch x86_64); fi
+# CI (Xcode 26.x SwiftPM) fails to link the static xcframework with the default swiftbuild engine
+# in universal builds; ORBIT_SWIFT_BUILD_SYSTEM=native works around it.
+if [[ -n "${ORBIT_SWIFT_BUILD_SYSTEM:-}" ]]; then ARCH_ARGS+=(--build-system "$ORBIT_SWIFT_BUILD_SYSTEM"); fi
 echo "==> swift build -c $CONFIG"
 swift build -c "$CONFIG" --package-path "$PKG" ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"}
 BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PKG" ${ARCH_ARGS[@]+"${ARCH_ARGS[@]}"} --show-bin-path)"
