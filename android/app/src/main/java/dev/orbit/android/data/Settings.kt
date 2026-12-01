@@ -39,6 +39,8 @@ data class OrbitSettings(
     val remoteControl: Boolean = true,
     /** Answer SMS / contacts requests. */
     val smsSync: Boolean = true,
+    /** Check GitHub Releases for a newer Orbit (on open, at most every 6 h, plus a daily job). */
+    val autoUpdateCheck: Boolean = true,
 )
 
 class SettingsStore(private val context: Context) {
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val fs = booleanPreferencesKey("fs_sharing")
         val remote = booleanPreferencesKey("remote_control")
         val sms = booleanPreferencesKey("sms_sync")
+        val autoUpdate = booleanPreferencesKey("auto_update_check")
     }
 
     val defaultName: String = runCatching {
@@ -85,6 +88,7 @@ class SettingsStore(private val context: Context) {
             fsSharing = p[K.fs] ?: true,
             remoteControl = p[K.remote] ?: true,
             smsSync = p[K.sms] ?: true,
+            autoUpdateCheck = p[K.autoUpdate] ?: true,
         )
     }
 
@@ -110,6 +114,7 @@ class SettingsStore(private val context: Context) {
                 fsSharing = p[K.fs] ?: true,
                 remoteControl = p[K.remote] ?: true,
                 smsSync = p[K.sms] ?: true,
+            autoUpdateCheck = p[K.autoUpdate] ?: true,
             )
             val n = transform(cur)
             p[K.name] = n.deviceName
@@ -129,6 +134,7 @@ class SettingsStore(private val context: Context) {
             p[K.fs] = n.fsSharing
             p[K.remote] = n.remoteControl
             p[K.sms] = n.smsSync
+            p[K.autoUpdate] = n.autoUpdateCheck
         }
     }
 }

@@ -10,7 +10,7 @@ struct ModalBackdrop<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         ZStack {
-            Rectangle().fill(Color.dyn(NSColor(hex: 0x1C2140, alpha: 0.22), NSColor(white: 0, alpha: 0.55))).ignoresSafeArea()
+            Rectangle().fill(Color.dyn(NSColor(hex: 0x1E2B55, alpha: 0.28), NSColor(white: 0, alpha: 0.55))).ignoresSafeArea()
                 .onTapGesture { onDismiss?() }
             content
         }
@@ -21,53 +21,57 @@ struct ModalBackdrop<Content: View>: View {
 
 struct PairPromptOverlay: View {
     @Environment(AppModel.self) private var model
-    @State private var appeared = false
 
     var body: some View {
         if let r = model.pairRequest {
             ModalBackdrop {
-                VStack(spacing: 22) {
-                    ZStack {
-                        Circle().fill(Theme.cyan.opacity(0.15)).frame(width: 84, height: 84)
-                        Image(systemName: r.device.symbol).font(.system(size: 34)).foregroundStyle(Color.fg)
-                    }
-                    .glow(Theme.cyan, radius: 16)
-                    .symbolEffect(.bounce, value: appeared)
-                    VStack(spacing: 6) {
-                        Text(r.incoming ? "\(r.device.name) wants to pair" : "Pairing with \(r.device.name)")
-                            .font(.system(size: 22, weight: .bold))
+                VStack(spacing: 0) {
+                    VStack(spacing: 12) {
+                        HStack {
+                            StatusChip(text: r.incoming ? "Pair request" : "Pairing", icon: "link")
+                            Spacer()
+                            StatusChip(text: "End-to-end encrypted", icon: "lock", kind: .onPrimary, compact: true)
+                        }
+                        IconCircle(icon: r.device.symbol, size: 76, fill: .white, tint: Theme.onPrimaryIcon).padding(.top, 8)
+                        Text(r.incoming ? "\(r.device.name) wants to pair" : "Pairing with \(r.device.name)").type(.title1).foregroundStyle(.white)
                         Text(r.incoming ? "Make sure this code matches the one on \(r.device.name)." : "Confirm this code on \(r.device.name).")
-                            .font(.system(size: 13)).foregroundStyle(Color.fg.opacity(0.6))
+                            .type(.body).foregroundStyle(.white.opacity(0.75))
                     }
+                    .padding(.bottom, 18)
                     SASDigits(sas: r.sas)
-                    if r.incoming {
-                        HStack(spacing: 12) {
-                            Button { model.rejectPairing() } label: { Text("Doesn't match").frame(width: 140) }
-                                .buttonStyle(OrbitButtonStyle(tint: Theme.red))
-                                .keyboardShortcut(.cancelAction)
-                            Button { model.acceptPairing() } label: { Label("Pair", systemImage: "checkmark").frame(width: 140) }
-                                .buttonStyle(OrbitButtonStyle(tint: Theme.mint, prominent: true))
-                                .keyboardShortcut(.defaultAction)
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: Theme.rLG, style: .continuous).fill(Theme.primarySoft))
+                    Group {
+                        if r.incoming {
+                            HStack(spacing: 10) {
+                                Button { model.rejectPairing() } label: { Text("Doesn't match").frame(width: 140) }
+                                    .buttonStyle(.pill(.accent))
+                                    .keyboardShortcut(.cancelAction)
+                                Button { model.acceptPairing() } label: { Label("Pair", systemImage: "checkmark").frame(width: 140) }
+                                    .buttonStyle(.pill(.onPrimary))
+                                    .keyboardShortcut(.defaultAction)
+                            }
+                        } else {
+                            HStack(spacing: 12) {
+                                ProgressView().controlSize(.small).tint(.white)
+                                Text("Waiting for confirmation…").type(.label).foregroundStyle(.white.opacity(0.85))
+                                Button("Cancel") { model.rejectPairing() }.buttonStyle(.pill(.onPrimary, compact: true)).keyboardShortcut(.cancelAction)
+                            }
                         }
-                    } else {
-                        HStack(spacing: 10) {
-                            ProgressView().controlSize(.small)
-                            Text("Waiting for confirmation…").font(.system(size: 12)).foregroundStyle(Color.fg.opacity(0.6))
-                        }
-                        Button("Cancel") { model.rejectPairing() }.buttonStyle(OrbitButtonStyle()).keyboardShortcut(.cancelAction)
                     }
-                    Label("End-to-end encrypted · X25519 + ChaCha20-Poly1305", systemImage: "lock.fill")
-                        .font(.system(size: 10, weight: .medium)).foregroundStyle(Color.fg.opacity(0.35))
+                    .padding(.top, 20)
+                    Text("X25519 + ChaCha20-Poly1305").type(.small).foregroundStyle(.white.opacity(0.5)).padding(.top, 14)
                 }
-                .padding(36)
-                .frame(width: 480)
-                .glass(32, highlight: Theme.cyan)
+                .padding(28)
+                .frame(width: 520)
+                .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.primary))
+                .shadow(color: .black.opacity(0.2), radius: 40, y: 20)
             }
-            .onAppear { appeared = true }
         }
     }
 }
 
+/// The 6-digit code in DayPill-style boxes.
 struct SASDigits: View {
     let sas: String
     @State private var shown = 0
@@ -76,22 +80,20 @@ struct SASDigits: View {
         let digits = Array(sas)
         HStack(spacing: 8) {
             ForEach(Array(digits.enumerated()), id: \.offset) { i, ch in
-                Text(String(ch))
-                    .font(.system(size: 40, weight: .bold, design: .monospaced))
-                    .foregroundStyle(LinearGradient(colors: [Color.fg, Theme.periwinkle], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 50, height: 66)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.fg.opacity(0.07)))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.cyan.opacity(0.35)))
-                    .glow(Theme.cyan, radius: 6, active: i < shown)
-                    .scaleEffect(i < shown ? 1 : 0.6)
-                    .opacity(i < shown ? 1 : 0)
-                    .rotation3DEffect(.degrees(i < shown ? 0 : 80), axis: (x: 1, y: 0, z: 0))
-                if i == 2 { Spacer().frame(width: 10) }
+                VStack(spacing: 4) {
+                    Text("\(i + 1)").font(.outfit(11, .regular)).foregroundStyle(Theme.onPrimaryIcon.opacity(0.45))
+                    Text(String(ch)).font(.outfit(32, .semibold)).foregroundStyle(Theme.onPrimaryIcon)
+                }
+                .frame(width: 56, height: 84)
+                .background(Capsule().fill(Color.white))
+                .scaleEffect(i < shown ? 1 : 0.7)
+                .opacity(i < shown ? 1 : 0)
+                if i == 2 { Spacer().frame(width: 8) }
             }
         }
         .onAppear {
             for i in 0..<digits.count {
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.6).delay(Double(i) * 0.07)) { shown = i + 1 }
+                withAnimation(Theme.spring.delay(Double(i) * 0.06)) { shown = i + 1 }
             }
         }
     }
@@ -123,47 +125,41 @@ struct QRPairingOverlay: View {
 
     var body: some View {
         ModalBackdrop(onDismiss: { model.closeQR() }) {
-            HStack(spacing: 34) {
+            HStack(spacing: 0) {
+                // Hero side: QR on a white card.
                 ZStack {
-                    TimelineView(.animation(minimumInterval: 1 / 30)) { ctx in
-                        let t = ctx.date.timeIntervalSinceReferenceDate
-                        RoundedRectangle(cornerRadius: 30, style: .continuous)
-                            .strokeBorder(AngularGradient(colors: [Theme.cyan, Theme.violet, Theme.pink, Theme.amber, Theme.cyan], center: .center, angle: .radians(t * 0.9)), lineWidth: 4)
-                            .blur(radius: 1)
-                            .glow(Theme.violet, radius: 14)
-                    }
-                    .frame(width: 330, height: 330)
+                    RoundedRectangle(cornerRadius: Theme.rLG, style: .continuous).fill(Color.white).frame(width: 330, height: 330)
                     if let uri = model.qrUri, let img = QR.image(uri) {
-                        Image(nsImage: img)
-                            .interpolation(.none)
-                            .resizable()
-                            .frame(width: 290, height: 290)
-                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                        Image(nsImage: img).interpolation(.none).resizable().frame(width: 280, height: 280)
                             .id(uri)
-                            .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
-                        OrbitLogo().frame(width: 48, height: 48)
-                            .background(Circle().fill(Theme.ink).frame(width: 58, height: 58))
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        AppIconImage()
+                            .frame(width: 52, height: 52)
+                            .padding(4)
+                            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white))
                     } else if let err = model.qrError {
-                        Text(err).font(.callout).foregroundStyle(Theme.red).multilineTextAlignment(.center).frame(width: 260)
+                        Text(err).type(.body).foregroundStyle(Theme.danger).multilineTextAlignment(.center).frame(width: 260)
                     } else {
                         ProgressView()
                     }
                 }
-                .animation(.spring(response: 0.55, dampingFraction: 0.7), value: model.qrUri)
+                .animation(Theme.spring, value: model.qrUri)
+                .padding(26)
+                .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.primary))
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("PAIR A PHONE").font(.system(size: 11, weight: .bold)).tracking(2).foregroundStyle(Theme.accent)
-                    Text("Scan with Orbit\non your phone").font(.system(size: 30, weight: .bold))
-                    VStack(alignment: .leading, spacing: 8) {
-                        step(1, "Open Orbit on Android")
+                    StatusChip(text: "Pair a device", icon: "qrcode")
+                    Text("Scan with Orbit\non your phone").type(.display).foregroundStyle(Theme.ink)
+                    VStack(alignment: .leading, spacing: 10) {
+                        step(1, "Open Orbit on Android or Windows")
                         step(2, "Tap “Scan QR” and point it here")
                         step(3, "Pairing completes automatically")
                     }
+                    .padding(.top, 4)
                     Text("Works across networks via LAN, Tailscale or the relay. The code changes after every pairing.")
-                        .font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.45)).frame(width: 280, alignment: .leading)
+                        .type(.caption).foregroundStyle(Theme.inkMuted).frame(width: 300, alignment: .leading)
                     HStack(spacing: 8) {
-                        Button { model.rotateQR() } label: { Label("New code", systemImage: "arrow.triangle.2.circlepath") }
-                            .buttonStyle(OrbitButtonStyle())
+                        CircleButton(icon: "arrow.triangle.2.circlepath", size: 44, kind: .sunken, help: "New code") { model.rotateQR() }
                         Button {
                             if let u = model.qrUri {
                                 NSPasteboard.general.clearContents()
@@ -171,24 +167,26 @@ struct QRPairingOverlay: View {
                                 copied = true
                             }
                         } label: { Label(copied ? "Copied" : "Copy link", systemImage: copied ? "checkmark" : "doc.on.doc") }
-                            .buttonStyle(OrbitButtonStyle())
+                            .buttonStyle(.pill(.sunken))
                         Button("Done") { model.closeQR() }
-                            .buttonStyle(OrbitButtonStyle(tint: Theme.cyan, prominent: true))
+                            .buttonStyle(.pill(.primary))
                             .keyboardShortcut(.cancelAction)
                     }
                     .padding(.top, 6)
                 }
+                .padding(.horizontal, 32)
             }
-            .padding(36)
-            .glass(34, highlight: Theme.violet)
+            .padding(14)
+            .background(RoundedRectangle(cornerRadius: Theme.rXL + 8, style: .continuous).fill(Theme.surface))
+            .shadow(color: .black.opacity(0.2), radius: 40, y: 20)
         }
     }
 
     private func step(_ n: Int, _ text: String) -> some View {
-        HStack(spacing: 10) {
-            Text("\(n)").font(.system(size: 12, weight: .bold))
-                .frame(width: 22, height: 22).background(Circle().fill(Theme.cyan.opacity(0.2))).foregroundStyle(Theme.cyan)
-            Text(text).font(.system(size: 13, weight: .medium)).foregroundStyle(Color.fg.opacity(0.8))
+        HStack(spacing: 12) {
+            Text("\(n)").font(.outfit(13, .semibold))
+                .frame(width: 28, height: 28).background(Circle().fill(Theme.accent)).foregroundStyle(Theme.accentInk)
+            Text(text).type(.body).foregroundStyle(Theme.ink)
         }
     }
 }

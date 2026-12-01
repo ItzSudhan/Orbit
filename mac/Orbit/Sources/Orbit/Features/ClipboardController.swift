@@ -1,7 +1,8 @@
 import AppKit
 
 /// Two-way clipboard sync. Polls `NSPasteboard.changeCount` (there is no change notification on
-/// macOS) and broadcasts new text to connected paired devices. Echo loops are avoided by
+/// macOS) — but only while a paired device is connected and sync is on, at a low, coalesced rate —
+/// and broadcasts new text to connected paired devices. Echo loops are avoided by
 /// remembering the change count we produced and the last text that crossed the link.
 @MainActor
 final class ClipboardController {
@@ -13,14 +14,30 @@ final class ClipboardController {
 
     init(model: AppModel) { self.model = model }
 
-    func start() {
+    func start() { updateActive() }
+
+    /// Start/stop the change-count check: it only runs while something could receive the text.
+    func updateActive() {
+        let want = model.settings.clipboardSync && !model.connectedPaired.isEmpty
+        if want == (timer != nil) { return }
         timer?.invalidate()
-        let t = Timer(timeInterval: 0.75, repeats: true) { [weak self] _ in
+        timer = nil
+        guard want else { return }
+        lastChangeCount = NSPasteboard.general.changeCount
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
         }
-        t.tolerance = 0.25
+        t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        Log.debug("clipboard watch on")
+    }
+
+    /// Current pasteboard text for the UI (read on demand; no polling).
+    func refreshPreview() {
+        let s = NSPasteboard.general.string(forType: .string) ?? ""
+        let short = String(s.prefix(400))
+        if model.clipboardPreview != short { model.clipboardPreview = short }
     }
 
     private func poll() {
@@ -28,6 +45,7 @@ final class ClipboardController {
         let cc = pb.changeCount
         guard cc != lastChangeCount else { return }
         lastChangeCount = cc
+        if model.windowVisible { refreshPreview() }
         if cc == ownChangeCount { return }
         guard model.settings.clipboardSync, !model.connectedPaired.isEmpty else { return }
         // Respect password managers (nspasteboard.org conventions).
@@ -54,6 +72,7 @@ final class ClipboardController {
         ownChangeCount = pb.changeCount
         lastChangeCount = pb.changeCount
         lastSyncedText = text
+        refreshPreview()
         Log.info("clipboard ← \(name) (\(text.count) chars)")
         if announce { model.toast("doc.on.clipboard.fill", "Clipboard from \(name)", String(text.prefix(80))) }
     }

@@ -36,6 +36,8 @@ object Notifier {
     private const val CH_EVENTS = "events"
     private const val CH_FIND = "find"
     private const val CH_SHARE = "shared"
+    private const val CH_UPDATES = "updates"
+    const val UPDATE_ID = 4
     private val eventIds = AtomicInteger(5000)
     private const val ACCENT = 0xFF7C5CFF.toInt()
 
@@ -50,6 +52,9 @@ object Notifier {
             NotificationChannel(CH_TRANSFER, "File transfers", NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(CH_EVENTS, "Pings & clipboard", NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(CH_SHARE, "Shared links", NotificationManager.IMPORTANCE_HIGH),
+            NotificationChannel(CH_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When a new version of Orbit is available"
+            },
             NotificationChannel(CH_FIND, "Find my phone", NotificationManager.IMPORTANCE_HIGH).apply {
                 setSound(null, null) // the Ringer plays the alarm itself on the alarm stream
                 enableVibration(false)
@@ -85,6 +90,21 @@ object Notifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    // ---- app update ----
+
+    fun updateAvailable(ctx: Context, version: String) = post(
+        ctx, UPDATE_ID,
+        NotificationCompat.Builder(ctx, CH_UPDATES)
+            .setSmallIcon(R.drawable.ic_stat_orbit)
+            .setColor(ACCENT)
+            .setContentTitle("Orbit $version is available")
+            .setContentText("Tap to see what's new and update.")
+            .setContentIntent(openApp(ctx, "update"))
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build(),
+    )
+
     // ---- persistent service notification ----
 
     fun serviceNotification(ctx: Context): Notification {
@@ -97,14 +117,14 @@ object Notifier {
             val kind = repo.linkKind(d)?.let { k -> k.name.lowercase().replaceFirstChar { it.uppercase() }.replace("Wifi", "Wi-Fi") } ?: "—"
             text = buildString {
                 append("via $kind")
-                d.battery?.let { append(" · Mac battery ${it.level}%"); if (it.charging) append(" ⚡") }
+                d.battery?.let { append(" · battery ${it.level}%"); if (it.charging) append(" ⚡") }
             }
         } else if (d != null) {
             title = "Orbit · ${d.name} offline"
             text = "Waiting for ${d.name} to come back"
         } else {
             title = "Orbit is running"
-            text = "Open Orbit to pair with your Mac"
+            text = "Open Orbit to pair with your computer"
         }
         val clip = PendingIntent.getActivity(
             ctx, 11, Intent(ctx, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -124,7 +144,7 @@ object Notifier {
             .apply {
                 if (d?.connected == true) {
                     addAction(0, "Send clipboard", clip)
-                    addAction(0, "Ring Mac", action(ctx, ActionReceiver.RING_MAC, d.id, 12))
+                    addAction(0, "Ring", action(ctx, ActionReceiver.RING_MAC, d.id, 12))
                     addAction(0, "Touchpad", openApp(ctx, "touchpad"))
                 }
             }
@@ -207,7 +227,7 @@ object Notifier {
             TransferState.PENDING -> {
                 if (!incoming) return
                 b.setContentTitle("Accept ${t.name}?")
-                    .setContentText("${formatBytes(t.size.toLong())} from ${OrbitRepository.devices.value[t.deviceId]?.name ?: "Mac"}")
+                    .setContentText("${formatBytes(t.size.toLong())} from ${OrbitRepository.devices.value[t.deviceId]?.name ?: "your computer"}")
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setChannelId(CH_PAIR)
                     .addAction(0, "Accept", action(ctx, ActionReceiver.ACCEPT_FILE, t.id, id + 1))

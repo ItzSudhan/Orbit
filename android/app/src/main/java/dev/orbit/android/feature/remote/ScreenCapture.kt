@@ -58,7 +58,7 @@ internal object ProjectionHolder {
         val i = Intent(ctx, ProjectionConsentActivity::class.java)
         RemoteNotify.launchOrNotify(
             ctx, i, RemoteNotify.ID_CONSENT,
-            if (req.snapshot) "Your Mac wants a screenshot" else "Your Mac wants to view this screen",
+            if (req.snapshot) "Your computer wants a screenshot" else "Your computer wants to view this screen",
             "Tap to allow screen capture",
         )
     }
@@ -145,7 +145,7 @@ class ScreenCaptureService : Service() {
         val n = NotificationCompat.Builder(this, RemoteNotify.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_orbit)
             .setColor(0xFF6E7BF2.toInt())
-            .setContentTitle(if (snapshot) "Taking a screenshot for your Mac" else "Sharing this screen with your Mac")
+            .setContentTitle(if (snapshot) "Taking a screenshot for your computer" else "Sharing this screen with your computer")
             .setContentText("Orbit · end-to-end encrypted")
             .setOngoing(true)
             .setSilent(true)

@@ -41,7 +41,7 @@ object RemoteHandlers {
                 val svc = OrbitAccessibilityService.instance
                 if (svc == null) {
                     Log.w(TAG, "$type ignored: accessibility service not enabled")
-                    RemoteNotify.info(c, "Enable Orbit remote control", "Your Mac tried to control this phone. Turn on Orbit in Settings › Accessibility.")
+                    RemoteNotify.info(c, "Enable Orbit remote control", "Your computer tried to control this phone. Turn on Orbit in Settings › Accessibility.")
                     return true
                 }
                 main.post {

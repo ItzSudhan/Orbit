@@ -5,8 +5,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,23 +19,21 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Slideshow
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,70 +46,61 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.orbit.android.data.OrbitRepository
-import dev.orbit.android.ui.Features
 import dev.orbit.android.ui.InputSender
-import dev.orbit.android.ui.components.GlassCard
-import dev.orbit.android.ui.components.OrbitScreen
+import dev.orbit.android.ui.components.OrbitCard
+import dev.orbit.android.ui.components.Pill
+import dev.orbit.android.ui.components.SegmentPills
+import dev.orbit.android.ui.components.Tone
+import dev.orbit.android.ui.components.TopBar
 import dev.orbit.android.ui.components.TouchpadSurface
-import dev.orbit.android.ui.components.glass
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.components.isWindows
+import dev.orbit.android.ui.components.orbitSliderColors
+import dev.orbit.android.ui.components.pressable
+import dev.orbit.android.ui.components.toneColors
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitShapes
+import dev.orbit.android.ui.theme.OrbitType
+import uniffi.orbit_core.DeviceInfo
 
 enum class PadMode(val label: String, val icon: ImageVector) {
-    TOUCHPAD("Touchpad", Icons.Rounded.TouchApp), KEYBOARD("Keyboard", Icons.Rounded.Keyboard), SLIDES("Slides", Icons.Rounded.Slideshow)
+    TOUCHPAD("Touchpad", Icons.Outlined.TouchApp), KEYBOARD("Keyboard", Icons.Outlined.Keyboard), SLIDES("Slides", Icons.Outlined.Slideshow)
 }
 
 @Composable
 fun TouchpadScreen(back: () -> Unit, initial: PadMode = PadMode.TOUCHPAD) {
     var mode by remember { mutableStateOf(initial) }
     val primary by OrbitRepository.primaryDevice.collectAsStateWithLifecycle()
-    val feature = when (initial) { PadMode.TOUCHPAD -> Features.Touchpad; PadMode.KEYBOARD -> Features.Keyboard; PadMode.SLIDES -> Features.Presentation }
-    OrbitScreen(mode.label, back, feature = feature, subtitle = primary?.let { if (it.connected) "Controlling ${it.name}" else "${it.name} is offline" } ?: "No Mac paired", scroll = false) {
-        ModeSwitch(mode) { mode = it }
-        AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "padmode", modifier = Modifier.weight(1f)) { m ->
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                when (m) {
-                    PadMode.TOUCHPAD -> TouchpadPane()
-                    PadMode.KEYBOARD -> KeyboardPane()
-                    PadMode.SLIDES -> SlidesPane()
+    val d = primary
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Remote", back, subtitle = d?.let { if (it.connected) "Controlling ${it.name}" else "${it.name} is offline" } ?: noPeer(null))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp).align(Alignment.CenterHorizontally).widthIn(max = 720.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SegmentPills(PadMode.entries.map { null to it.label }, mode.ordinal, { mode = PadMode.entries[it] }, height = 48.dp)
+            AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "padmode", modifier = Modifier.weight(1f)) { m ->
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    when (m) {
+                        PadMode.TOUCHPAD -> TouchpadPane()
+                        PadMode.KEYBOARD -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { KeyboardPane(d) }
+                        PadMode.SLIDES -> SlidesPane(d)
+                    }
                 }
             }
-        }
-        Spacer(Modifier.navigationBarsPadding().height(8.dp))
-    }
-}
-
-@Composable
-private fun ModeSwitch(mode: PadMode, onMode: (PadMode) -> Unit) {
-    Row(Modifier.fillMaxWidth().glass(CircleShape, elevation = 6.dp).padding(5.dp)) {
-        PadMode.entries.forEach { m ->
-            val sel = m == mode
-            Row(
-                Modifier.weight(1f).clip(CircleShape).background(if (sel) OrbitColors.Accent else Color.Transparent).clickable { onMode(m) }.padding(vertical = 10.dp),
-                horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(m.icon, null, tint = if (sel) Color.White else OrbitColors.Sub, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(m.label, color = if (sel) Color.White else OrbitColors.Sub, style = MaterialTheme.typography.labelLarge)
-            }
+            Spacer(Modifier.navigationBarsPadding().height(8.dp))
         }
     }
 }
@@ -121,10 +108,11 @@ private fun ModeSwitch(mode: PadMode, onMode: (PadMode) -> Unit) {
 @Composable
 private fun ColumnScope.TouchpadPane() {
     var sens by remember { mutableFloatStateOf(1f) }
-    Box(Modifier.fillMaxWidth().weight(1f).glass(RoundedCornerShape(30.dp))) {
+    val c = Orbit.colors
+    Box(Modifier.fillMaxWidth().weight(1f).background(c.surface, RoundedCornerShape(OrbitShapes.xl))) {
         Text(
             "Move · tap to click · two-finger tap for right click\ntwo fingers to scroll · long-press to drag",
-            color = OrbitColors.Sub.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+            color = c.inkFaint, style = OrbitType.caption, textAlign = TextAlign.Center,
             modifier = Modifier.align(Alignment.Center).padding(24.dp),
         )
         TouchpadSurface(Modifier.fillMaxSize(), sensitivity = sens)
@@ -134,37 +122,39 @@ private fun ColumnScope.TouchpadPane() {
         PadButton("Right", Modifier.weight(1f)) { InputSender.click("right") }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Speed", color = OrbitColors.Sub, style = MaterialTheme.typography.labelMedium)
-        Slider(sens, { sens = it }, valueRange = 0.4f..2.5f, modifier = Modifier.padding(start = 12.dp),
-            colors = SliderDefaults.colors(thumbColor = OrbitColors.Accent, activeTrackColor = OrbitColors.Accent))
+        Text("Speed", color = c.inkMuted, style = OrbitType.label)
+        Slider(sens, { sens = it }, valueRange = 0.4f..2.5f, modifier = Modifier.padding(start = 12.dp), colors = orbitSliderColors())
     }
 }
 
 @Composable
 fun PadButton(text: String, modifier: Modifier = Modifier, height: Int = 56, filled: Boolean = false, icon: ImageVector? = null, onClick: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
+    val (bg, fg, _) = toneColors(if (filled) Tone.Primary else Tone.Raised)
+    val shape = RoundedCornerShape(if (height > 100) OrbitShapes.xl else OrbitShapes.md)
     Box(
-        modifier.height(height.dp).glass(RoundedCornerShape(20.dp), elevation = 6.dp, tint = if (filled) OrbitColors.AccentSoft else Color.Transparent)
-            .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() },
+        modifier.height(height.dp).pressable(onClick, pressedScale = 0.95f, shape = shape).background(bg, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Icon(icon, text, tint = OrbitColors.Ink, modifier = Modifier.size((height * 0.5f).coerceAtMost(72f).dp))
-        else Text(text, color = OrbitColors.Ink, style = MaterialTheme.typography.labelLarge)
+        if (icon != null) Icon(icon, text, tint = fg, modifier = Modifier.size((height * 0.5f).coerceAtMost(72f).dp))
+        else Text(text, color = fg, style = OrbitType.label)
     }
 }
 
 private const val SENTINEL = "​​"
 
+/** Live keyboard: every key goes straight to the computer. Modifier labels follow the peer's OS. */
 @Composable
-fun ColumnScope.KeyboardPane() {
+fun ColumnScope.KeyboardPane(peer: DeviceInfo?) {
+    val c = Orbit.colors
     val mods = remember { mutableStateListOf<String>() }
     var field by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(SENTINEL.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun key(k: String) { InputSender.key(k, mods.toList()); if (mods.isNotEmpty()) mods.clear() }
+    val win = isWindows(peer)
 
-    GlassCard(Modifier.fillMaxWidth()) {
-        Text("Type here — every key goes straight to your Mac", color = OrbitColors.Sub, style = MaterialTheme.typography.bodySmall)
+    OrbitCard(Modifier.fillMaxWidth(), tone = Tone.Raised, padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        Text("Type here — every key goes straight to ${peer?.name ?: "your computer"}", color = c.inkMuted, style = OrbitType.caption)
         Spacer(Modifier.height(10.dp))
         BasicTextField(
             field,
@@ -179,22 +169,18 @@ fun ColumnScope.KeyboardPane() {
                 }
                 field = TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
             },
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF6F7FD)).padding(16.dp).focusRequester(focus),
-            textStyle = TextStyle(color = OrbitColors.Ink, fontSize = 18.sp),
-            cursorBrush = SolidColor(OrbitColors.Accent),
+            modifier = Modifier.fillMaxWidth().background(c.surfaceSunken, RoundedCornerShape(OrbitShapes.md)).padding(16.dp).focusRequester(focus),
+            textStyle = OrbitType.body.copy(color = c.ink),
+            cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { key("enter") }),
         )
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("cmd" to "⌘ cmd", "shift" to "⇧ shift", "alt" to "⌥ opt", "ctrl" to "⌃ ctrl").forEach { (m, label) ->
-            val on = m in mods
-            Text(
-                label, color = if (on) Color.White else OrbitColors.Ink, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(CircleShape).background(if (on) OrbitColors.Accent else Color.White)
-                    .border(1.dp, OrbitColors.CardBorder, CircleShape).clickable { if (on) mods.remove(m) else mods.add(m) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+        val labels = if (win) listOf("cmd" to "⊞ Win", "shift" to "⇧ Shift", "alt" to "Alt", "ctrl" to "Ctrl")
+        else listOf("cmd" to "⌘ cmd", "shift" to "⇧ shift", "alt" to "⌥ opt", "ctrl" to "⌃ ctrl")
+        labels.forEach { (m, label) ->
+            Pill(label, selected = m in mods, height = 40.dp, onClick = { if (m in mods) mods.remove(m) else mods.add(m) })
         }
     }
     val rows = listOf(
@@ -211,18 +197,20 @@ fun ColumnScope.KeyboardPane() {
 }
 
 @Composable
-private fun ColumnScope.SlidesPane() {
+private fun ColumnScope.SlidesPane(peer: DeviceInfo?) {
     DisposableEffect(Unit) {
         OrbitRepository.volumeKeysForSlides.value = true
         onDispose { OrbitRepository.volumeKeysForSlides.value = false }
     }
-    Text("Volume keys also flip slides while this is open.", color = OrbitColors.Sub, style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    val c = Orbit.colors
+    Text("Volume keys also flip slides while this is open.", color = c.inkMuted, style = OrbitType.caption)
+    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PadButton("Previous", Modifier.weight(1f).fillMaxSize(), height = 10000, icon = Icons.AutoMirrored.Rounded.KeyboardArrowLeft) { InputSender.key("left") }
         PadButton("Next", Modifier.weight(1.4f).fillMaxSize(), height = 10000, filled = true, icon = Icons.AutoMirrored.Rounded.KeyboardArrowRight) { InputSender.key("right") }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PadButton("Start ▶", Modifier.weight(1f)) { InputSender.key("enter", listOf("cmd", "alt")) }
+        // Keynote starts with ⌘⌥⏎; PowerPoint on Windows with F5.
+        PadButton("Start ▶", Modifier.weight(1f)) { if (isWindows(peer)) InputSender.key("f5") else InputSender.key("enter", listOf("cmd", "alt")) }
         PadButton("Black", Modifier.weight(1f)) { InputSender.key("b") }
         PadButton("End", Modifier.weight(1f)) { InputSender.key("escape") }
     }

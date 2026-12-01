@@ -478,7 +478,7 @@ node.sendFrame(macId, 1u, frame)
 
 // Reply to camera.capture / fs.get / upload into a Mac folder:
 node.sendFileWithOptions(macId, photoPath, purpose = "photo", targetDir = null)
-node.sendFileWithOptions(macId, path, purpose = null, targetDir = "/Users/sudhan/Desktop")
+node.sendFileWithOptions(macId, path, purpose = null, targetDir = "/Users/me/Desktop")
 ```
 
 BLE sink with `BluetoothSocket` (from `device.createInsecureL2capChannel(psm)`; connect it on a

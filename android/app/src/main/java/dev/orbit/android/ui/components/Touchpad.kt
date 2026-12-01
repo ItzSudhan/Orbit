@@ -18,7 +18,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import dev.orbit.android.ui.InputSender
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.theme.Orbit
 import kotlin.math.hypot
 
 data class TrailPoint(val pos: Offset, val time: Long, val pointer: Long)
@@ -96,15 +96,15 @@ fun TouchpadSurface(modifier: Modifier = Modifier, sensitivity: Float = 1f, ligh
     val haptic = LocalHapticFeedback.current
     val trail = remember { mutableStateListOf<TrailPoint>() }
     val time = rememberAnimTime()
+    val col = Orbit.colors.primary
     Canvas(
         modifier.fillMaxSize().pointerInput(sensitivity) {
             touchpadGestures(sensitivity, haptic) { p -> trail.add(p); if (trail.size > 160) trail.removeRange(0, trail.size - 160) }
         },
     ) {
-        time.value // redraw each frame while visible
+        if (trail.isNotEmpty()) time.value // redraw each frame only while a trail is fading
         val now = System.currentTimeMillis()
         trail.removeAll { now - it.time > 450 }
-        val col = OrbitColors.Accent
         trail.groupBy { it.pointer }.values.forEach { pts ->
             pts.zipWithNext().forEach { (a, b) ->
                 val f = 1f - ((now - b.time) / 450f).coerceIn(0f, 1f)

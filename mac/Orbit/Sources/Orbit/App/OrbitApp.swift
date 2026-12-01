@@ -6,12 +6,17 @@ struct OrbitApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = AppModel.shared
 
+    init() {
+        // Register the bundled Outfit font before the first view renders.
+        OutfitFont.register()
+    }
+
     var body: some Scene {
         Window("Orbit", id: "main") {
             RootView()
                 .environment(model)
                 .preferredColorScheme(model.settings.colorScheme)
-                .frame(minWidth: 1120, minHeight: 720)
+                .frame(minWidth: 1100, minHeight: 720)
         }
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unifiedCompact)
@@ -58,6 +63,8 @@ struct OrbitCommands: Commands {
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
             Button("Commands") { openWindow(id: "main"); model.section = .commands }
+            Button("Device Details") { openWindow(id: "main"); model.section = .device }
+                .disabled(model.primaryDevice == nil)
             Button("All Actions…") { openWindow(id: "main"); model.showActions = true }
                 .keyboardShortcut("k", modifiers: .command)
         }
@@ -65,9 +72,27 @@ struct OrbitCommands: Commands {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Login-item launches carry keyAELaunchedAsLogInItem in the open-application Apple Event.
+        let ev = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = ev?.eventID == kAEOpenApplication
+            && ev?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+            || ProcessInfo.processInfo.environment["ORBIT_BACKGROUND"] == "1"
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         MainActor.assumeIsolated {
             let model = AppModel.shared
+            if launchedAtLogin {
+                // Menu bar + core only: don't keep a window (and its view tree) alive at login.
+                Log.info("launched at login: running in the menu bar only")
+                model.windowVisible = false
+                DispatchQueue.main.async {
+                    for w in NSApp.windows where w.identifier?.rawValue.hasPrefix("main") == true { w.close() }
+                }
+            }
             NSApp.setActivationPolicy(model.settings.showInDock ? .regular : .accessory)
             model.settings.applyAppearance()
             model.launch()

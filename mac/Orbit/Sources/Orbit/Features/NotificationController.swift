@@ -114,6 +114,14 @@ final class NotificationController: NSObject {
     }
 
     fileprivate func handleResponse(action: String, info: [AnyHashable: Any], text: String?) {
+        if info["update"] is String {
+            // "Orbit X is available" → open the window on Home with the update sheet.
+            NSApp.activate()
+            model.section = .orbit
+            model.updater.showSheet = model.updater.available != nil
+            for w in NSApp.windows where w.identifier?.rawValue.hasPrefix("main") == true { w.makeKeyAndOrderFront(nil) }
+            return
+        }
         if let reveal = info["reveal"] as? String {
             NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: reveal)])
             return

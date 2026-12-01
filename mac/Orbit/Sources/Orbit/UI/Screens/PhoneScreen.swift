@@ -2,53 +2,95 @@ import AppKit
 import OrbitCore
 import SwiftUI
 
+/// Live phone screen — the reference's video-call screen: the stream in a big rounded card on a
+/// primary frame, TopBar over the primary, a "● 11:45" live chip and a floating controls bar.
 struct PhoneScreen: View {
     @Environment(AppModel.self) private var model
+    @State private var startedAt: Date?
 
     var body: some View {
         let p = model.phone
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .bottom) {
-                SectionHeader(title: "Phone screen", subtitle: subtitle)
-                Spacer()
-                if let d = model.primaryDevice, d.connected {
-                    Button { p.requestScreenshot(d.id) } label: { Label("Phone screenshot", systemImage: "camera.viewfinder") }
-                        .buttonStyle(OrbitButtonStyle())
-                    Button { p.streaming ? p.stopStream(d.id) : p.startStream(d.id) } label: {
-                        Label(p.streaming ? "Stop live view" : "Start live view", systemImage: p.streaming ? "stop.fill" : "play.fill")
-                    }
-                    .buttonStyle(OrbitButtonStyle(tint: p.streaming ? Theme.red : Theme.periwinkle, prominent: true))
-                }
-            }
+        Group {
             if let d = model.primaryDevice, d.connected {
-                HStack(alignment: .top, spacing: 18) {
-                    VStack(spacing: 14) {
-                        LiveView(deviceId: d.id)
-                        NavBar(deviceId: d.id)
+                HStack(alignment: .top, spacing: Theme.gap) {
+                    stage(d)
+                    VStack(spacing: Theme.gap) {
+                        qualityCard
+                        ScrollView(showsIndicators: false) {
+                            // Inner padding keeps the card shadow from being clipped by the scroll view.
+                            PhoneControlsCard(device: d, full: true).padding(22).card(.surface)
+                                .padding(.horizontal, 14).padding(.bottom, 24)
+                        }
+                        .padding(.horizontal, -14)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    PhoneControlsPanel(device: d)
-                        .frame(width: 330)
+                    .frame(width: 360)
                 }
+                .padding(.top, 22).padding(.horizontal, 28).padding(.bottom, 26)
                 .onDisappear { if p.streaming { p.stopStream(d.id) } }
+                .onAppear { model.send(d.id, "system.volume.request", [:]) }
             } else {
-                EmptyState(icon: "iphone.gen3.slash", title: "Phone not connected", text: "Connect your phone to see its screen live and control it with your mouse and keyboard.")
+                ScreenScaffold(title: "Phone screen", subtitle: "See and control your phone from the Mac") {
+                    EmptyView()
+                } content: {
+                    EmptyState(icon: "iphone.gen3", title: "Phone not connected",
+                               text: "Connect your phone to see its screen live and control it with your mouse and keyboard.").card(.surface)
+                }
             }
         }
-        .padding(.horizontal, 30).padding(.top, 10).padding(.bottom, 22)
+        .onChange(of: p.streaming) { _, on in startedAt = on ? (startedAt ?? .now) : nil }
     }
 
     private var subtitle: String {
         let p = model.phone
-        if p.streaming && p.fps > 0 { return "Live · \(Int(p.frameSize.width))×\(Int(p.frameSize.height)) · \(Int(p.fps.rounded())) fps — click to tap, drag to swipe, type to enter text" }
+        if p.streaming && p.fps > 0 { return "Live · \(Int(p.frameSize.width))×\(Int(p.frameSize.height)) · \(Int(p.fps.rounded())) fps" }
         if p.streaming { return "Waiting for the first frame…" }
-        return "See and control your phone from the Mac"
+        return "Click to tap · drag to swipe · type to enter text"
+    }
+
+    private func stage(_ d: DeviceInfo) -> some View {
+        let p = model.phone
+        return VStack(spacing: 14) {
+            TopBar(title: d.name, subtitle: subtitle, onPrimary: true, back: { withAnimation(Theme.spring) { model.section = .orbit } }) {
+                CircleButton(icon: "camera.viewfinder", size: 48, kind: .onPrimary, help: "Phone screenshot") { p.requestScreenshot(d.id) }
+            }
+            ZStack(alignment: .bottom) {
+                LiveView(deviceId: d.id, startedAt: startedAt)
+                    .padding(.bottom, 44)
+                NavBar(deviceId: d.id)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.primary))
+    }
+
+    private var qualityCard: some View {
+        let p = model.phone
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Stream quality").type(.headline)
+                Spacer()
+                Text(p.streaming ? "Applies on restart" : "\(p.maxWidth) px").type(.caption).foregroundStyle(Theme.inkMuted)
+            }
+            SegmentPills(options: [(0, "Saver", "480p"), (1, "Balanced", "720p"), (2, "Sharp", "1080p")],
+                         selection: Binding(get: { p.maxWidth <= 480 ? 0 : (p.maxWidth <= 720 ? 1 : 2) },
+                                            set: { v in
+                                                switch v {
+                                                case 0: p.maxWidth = 480; p.quality = 45
+                                                case 1: p.maxWidth = 720; p.quality = 60
+                                                default: p.maxWidth = 1080; p.quality = 75
+                                                }
+                                            }), height: 60)
+        }
+        .padding(20)
+        .card(.surface)
     }
 }
 
 struct LiveView: View {
     @Environment(AppModel.self) private var model
     let deviceId: String
+    var startedAt: Date?
 
     var body: some View {
         let p = model.phone
@@ -57,33 +99,56 @@ struct LiveView: View {
             let h = geo.size.height
             let w = min(geo.size.width, h * aspect)
             let hh = w / aspect
-            ZStack {
-                RoundedRectangle(cornerRadius: 34, style: .continuous)
-                    .fill(Color(nsColor: NSColor(hex: 0x16182B)))
-                    .frame(width: w + 18, height: hh + 18)
-                    .shadow(color: Color.cardShadow.opacity(2), radius: 30, y: 16)
-                if let img = p.frame, p.streaming || p.frameDevice == deviceId {
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous)
+                    .fill(Color.hex(0x1B1E2A))
+                if let img = p.frame, p.streaming, p.frameDevice == deviceId {
                     ZStack {
                         Image(nsImage: img).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
                         RemoteSurface(deviceId: deviceId, phone: p)
                     }
                     .frame(width: w, height: hh)
-                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                    .opacity(p.streaming ? 1 : 0.5)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous))
                 } else {
-                    VStack(spacing: 14) {
-                        Image(systemName: "iphone.gen3.radiowaves.left.and.right").font(.system(size: 44, weight: .light)).foregroundStyle(.white.opacity(0.85))
-                        Text(p.streaming ? "Connecting…" : "Live view is off").font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                        if let e = p.streamError { Text(e).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal) }
+                    VStack(spacing: 16) {
+                        IconCircle(icon: "iphone.gen3", size: 72, fill: .white.opacity(0.12), tint: .white)
+                        Text(p.streaming ? "Connecting…" : "Live view is off").type(.headline).foregroundStyle(.white)
+                        if let e = p.streamError {
+                            Text(e).type(.caption).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center).padding(.horizontal, 20)
+                        }
                         if !p.streaming {
-                            Button { p.startStream(deviceId) } label: { Label("Start", systemImage: "play.fill") }
-                                .buttonStyle(OrbitButtonStyle(prominent: true))
-                        } else { ProgressView().controlSize(.small).tint(.white) }
+                            Button { p.startStream(deviceId) } label: { Label("Start", systemImage: "play") }
+                                .buttonStyle(.pill(.onPrimary))
+                        } else {
+                            ProgressView().controlSize(.small).tint(.white)
+                        }
                     }
                     .frame(width: w, height: hh)
                 }
+                if p.streaming {
+                    LiveChip(since: startedAt).padding(16)
+                }
             }
+            .frame(width: w, height: hh)
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+}
+
+/// "● 01:23" white pill.
+struct LiveChip: View {
+    @Environment(AppModel.self) private var model
+    let since: Date?
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !model.windowVisible)) { ctx in
+            let s = Int(ctx.date.timeIntervalSince(since ?? ctx.date))
+            HStack(spacing: 7) {
+                Circle().fill(Theme.danger).frame(width: 8, height: 8)
+                Text(String(format: "%02d:%02d", s / 60, s % 60)).font(.outfit(13, .semibold)).monospacedDigit()
+            }
+            .foregroundStyle(Theme.onPrimaryIcon)
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(Capsule().fill(Color.white))
         }
     }
 }
@@ -173,13 +238,14 @@ struct RemoteSurface: NSViewRepresentable {
     }
 }
 
+/// Floating controls bar over the stage.
 struct NavBar: View {
     @Environment(AppModel.self) private var model
     let deviceId: String
 
     var body: some View {
         let p = model.phone
-        HStack(spacing: 10) {
+        HStack(spacing: 6) {
             nav("chevron.backward", "Back") { p.key(deviceId, "back") }
             nav("circle", "Home") { p.key(deviceId, "home") }
             nav("square.on.square", "Recents") { p.key(deviceId, "recents") }
@@ -192,147 +258,21 @@ struct NavBar: View {
             divider
             nav("camera.viewfinder", "Screenshot on phone") { p.key(deviceId, "screenshot") }
             nav("lock", "Lock") { p.key(deviceId, "lock") }
+            CircleButton(icon: p.streaming ? "stop.fill" : "play.fill", size: 48, kind: p.streaming ? .danger : .primary,
+                         help: p.streaming ? "Stop live view" : "Start live view") {
+                p.streaming ? p.stopStream(deviceId) : p.startStream(deviceId)
+            }
+            .padding(.leading, 4)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .tile(22)
+        .padding(6)
+        .background(Capsule().fill(Theme.surfaceRaised))
+        .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
         .fixedSize()
     }
 
-    private var divider: some View { Rectangle().fill(Color.fg.opacity(0.12)).frame(width: 1, height: 22) }
+    private var divider: some View { Rectangle().fill(Theme.surfaceSunken).frame(width: 1, height: 24) }
 
     private func nav(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.75))
-                .frame(width: 34, height: 34).contentShape(Rectangle())
-        }
-        .buttonStyle(PressableStyle())
-        .help(help)
-    }
-}
-
-/// Volume, ringer, DND, camera, power — reused in the Phone screen and the actions sheet.
-struct PhoneControlsPanel: View {
-    @Environment(AppModel.self) private var model
-    let device: DeviceInfo
-
-    var body: some View {
-        let p = model.phone
-        let st = p.status[device.id] ?? PhoneStatus()
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    Text("Phone controls").font(.system(size: 16, weight: .bold)).foregroundStyle(Color.fg)
-                    Spacer()
-                    ConnectivityBadge(status: st)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Volume", systemImage: "speaker.wave.2.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-                    HStack {
-                        Button { p.setMuted(device.id, !st.muted) } label: {
-                            Image(systemName: st.muted ? "speaker.slash.fill" : "speaker.fill").foregroundStyle(st.muted ? Theme.red : Color.fg.opacity(0.6))
-                        }.buttonStyle(.plain)
-                        PhoneVolumeSlider(value: Double(st.volume ?? 50)) { p.setVolume(device.id, Int($0)) }
-                        Text(st.volume.map { "\($0)" } ?? "—").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Color.fg.opacity(0.7)).frame(width: 28)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Ringer", systemImage: "bell.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-                    Picker("", selection: Binding(get: { st.ringer ?? "normal" }, set: { p.setRinger(device.id, $0) })) {
-                        Label("Normal", systemImage: "bell").tag("normal")
-                        Label("Vibrate", systemImage: "iphone.radiowaves.left.and.right").tag("vibrate")
-                        Label("Silent", systemImage: "bell.slash").tag("silent")
-                    }
-                    .pickerStyle(.segmented).labelsHidden()
-                }
-                Toggle(isOn: Binding(get: { st.dnd ?? false }, set: { p.setDnd(device.id, $0) })) {
-                    Label("Do Not Disturb", systemImage: "moon.fill").font(.system(size: 13, weight: .medium)).foregroundStyle(Color.fg)
-                }
-                .toggleStyle(.switch).tint(Theme.periwinkle)
-
-                Text("Camera").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-                HStack(spacing: 10) {
-                    ActionTile(icon: "camera.fill", title: "Back camera", tint: Theme.cyan) { p.takePhoto(device.id, front: false) }
-                    ActionTile(icon: "person.crop.square", title: "Selfie", tint: Theme.pink) { p.takePhoto(device.id, front: true) }
-                }
-                Text("Power").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-                HStack(spacing: 10) {
-                    ActionTile(icon: "lock.fill", title: "Lock phone", tint: Theme.violet) { p.power(device.id, "lock") }
-                    ActionTile(icon: "power", title: "Power menu", tint: Theme.red) { p.power(device.id, "powermenu") }
-                    ActionTile(icon: "bell.and.waves.left.and.right", title: "Ring", tint: Theme.amber) { model.findPhone(device.id) }
-                }
-                if !st.info.isEmpty { SystemInfoCard(info: st.info) }
-            }
-            .padding(20)
-        }
-        .glass(26)
-        .onAppear { model.send(device.id, "system.volume.request", [:]); model.send(device.id, "system.info.request", [:]) }
-    }
-}
-
-struct PhoneVolumeSlider: View {
-    let value: Double
-    let set: (Double) -> Void
-    @State private var local: Double?
-    var body: some View {
-        Slider(value: Binding(get: { local ?? value }, set: { local = $0 }), in: 0...100) { editing in
-            if !editing, let l = local { set(l.rounded()); local = nil }
-        }
-        .tint(Theme.periwinkle)
-    }
-}
-
-struct ConnectivityBadge: View {
-    let status: PhoneStatus
-    var body: some View {
-        if status.network != nil || status.signal != nil {
-            HStack(spacing: 6) {
-                SignalBars(level: status.signal ?? 0)
-                Text(networkLabel).font(.system(size: 11, weight: .bold)).foregroundStyle(Color.fg.opacity(0.75))
-                if let c = status.carrier, !c.isEmpty { Text(c).font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.5)).lineLimit(1) }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(Capsule().fill(Color.inset))
-        }
-    }
-    private var networkLabel: String {
-        switch status.network ?? "" {
-        case "wifi": "Wi-Fi"
-        case "5g": "5G"
-        case "lte": "LTE"
-        case "3g": "3G"
-        case "none": "No service"
-        default: (status.network ?? "").uppercased()
-        }
-    }
-}
-
-struct SignalBars: View {
-    let level: Int
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<4) { i in
-                RoundedRectangle(cornerRadius: 1).fill(i < level ? Theme.mint : Color.fg.opacity(0.18))
-                    .frame(width: 3, height: CGFloat(4 + i * 3))
-            }
-        }
-    }
-}
-
-struct SystemInfoCard: View {
-    let info: [String: String]
-    var body: some View {
-        let order = ["Model", "OS", "CPU", "CPU load", "Memory", "Storage", "Uptime"]
-        VStack(alignment: .leading, spacing: 8) {
-            Text("System").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-            ForEach(order.filter { info[$0] != nil }, id: \.self) { k in
-                HStack {
-                    Text(k).font(.system(size: 12)).foregroundStyle(Color.fg.opacity(0.5))
-                    Spacer()
-                    Text(info[k] ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.fg).lineLimit(1).truncationMode(.middle)
-                }
-            }
-        }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.inset))
+        CircleButton(icon: icon, size: 42, kind: .clear, help: help, action: action)
     }
 }

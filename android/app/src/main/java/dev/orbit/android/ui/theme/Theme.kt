@@ -1,126 +1,168 @@
 package dev.orbit.android.ui.theme
 
 import android.os.Build
-import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.orbit.android.R
 import dev.orbit.android.data.LinkKind
 
-/** Light, airy palette from the reference design (periwinkle accent, navy ink, mint battery). */
-object OrbitColors {
-    val Bg = Color(0xFFF5F6FD)
-    val Card = Color(0xFFFFFFFF)
-    val CardBorder = Color(0xFFEDEFFA)
-    val Ink = Color(0xFF1B1E3C)
-    val Sub = Color(0xFF8A8FA8)
-    val Faint = Color(0xFFDADDF2)
-    val Accent = Color(0xFF6E7BF2)
-    val AccentSoft = Color(0xFFEEF0FE)
-    val AccentDeep = Color(0xFF4F5BD5)
-    val Teal = Color(0xFF14C4A0)
-    val Mint = Color(0xFF6FE7C1)
-    val Green = Color(0xFF22C55E)
-    val Blue = Color(0xFF4C8DF6)
-    val Pink = Color(0xFFF2508A)
-    val Purple = Color(0xFF9B6CF2)
-    val Orange = Color(0xFFFF9F43)
-    val Red = Color(0xFFEF4565)
-    val Amber = Color(0xFFF5A524)
+/** "Periwinkle" design tokens (design/DESIGN.md). */
+@Immutable
+data class OrbitPalette(
+    val canvas: Color,
+    val surface: Color,
+    val surfaceRaised: Color,
+    val surfaceSunken: Color,
+    val primary: Color,
+    val primarySoft: Color,
+    val primaryInk: Color = Color.White,
+    val accent: Color,
+    val accentInk: Color = Color(0xFF1A1A1A),
+    val ink: Color,
+    val inkMuted: Color,
+    val inkFaint: Color,
+    val danger: Color = Color(0xFFF0453A),
+    val success: Color = Color(0xFF3CC48A),
+    val chartRed: Color = Color(0xFFE8473F),
+    val chartGrey: Color = Color(0xFFC9CDDA),
+    val isDark: Boolean = false,
+    /** Card shadow tint (rgba(40,55,110,0.06) on light; none on dark). */
+    val shadow: Color = Color(0x0F28376E),
+)
 
-    // Legacy names used across screens.
-    val TextHi = Ink
-    val TextLo = Sub
-    val Violet = Accent
-    val Cyan = Blue
-    val Magenta = Pink
-    val Lime = Green
-    val Indigo = AccentDeep
-    val Void = Bg
-    val Night = Card
+val LightPalette = OrbitPalette(
+    canvas = Color(0xFFE3E8F6),
+    surface = Color(0xFFF7F8FD),
+    surfaceRaised = Color(0xFFFFFFFF),
+    surfaceSunken = Color(0xFFECEFF9),
+    primary = Color(0xFF5B7FDB),
+    primarySoft = Color(0xFF9DB2EC),
+    accent = Color(0xFFF4F3A6),
+    ink = Color(0xFF16171C),
+    inkMuted = Color(0xFF8A90A6),
+    inkFaint = Color(0xFFB9BED0),
+)
 
-    fun link(kind: LinkKind?): Color = when (kind) {
-        LinkKind.WIFI -> Blue
-        LinkKind.TAILSCALE -> Teal
-        LinkKind.BLUETOOTH -> Purple
-        LinkKind.RELAY -> Orange
-        null -> Sub
-    }
+val DarkPalette = OrbitPalette(
+    canvas = Color(0xFF12141C),
+    surface = Color(0xFF1B1E2A),
+    surfaceRaised = Color(0xFF252938),
+    surfaceSunken = Color(0xFF161924),
+    primary = Color(0xFF6E8FE6),
+    primarySoft = Color(0xFF3E4F86),
+    accent = Color(0xFFE8E69A),
+    ink = Color(0xFFF1F2F7),
+    inkMuted = Color(0xFF8C92A8),
+    inkFaint = Color(0xFF4A5068),
+    chartGrey = Color(0xFF4A5068),
+    isDark = true,
+    shadow = Color.Transparent,
+)
+
+val Outfit = FontFamily(
+    Font(R.font.outfit_regular, FontWeight.Normal),
+    Font(R.font.outfit_medium, FontWeight.Medium),
+    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    Font(R.font.outfit_bold, FontWeight.Bold),
+)
+
+/** Type scale from DESIGN.md. Colors are applied at the call site. */
+@Immutable
+object OrbitType {
+    val display = TextStyle(fontFamily = Outfit, fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp)
+    val title1 = TextStyle(fontFamily = Outfit, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+    val title2 = TextStyle(fontFamily = Outfit, fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp)
+    val headline = TextStyle(fontFamily = Outfit, fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    val body = TextStyle(fontFamily = Outfit, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal)
+    val label = TextStyle(fontFamily = Outfit, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium)
+    val caption = TextStyle(fontFamily = Outfit, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
+}
+
+object OrbitShapes {
+    val xl = 32.dp
+    val lg = 26.dp
+    val md = 18.dp
+}
+
+val LocalPalette = staticCompositionLocalOf { LightPalette }
+
+/** Accessor: `Orbit.colors.primary`, `Orbit.type.title1`. */
+object Orbit {
+    val colors: OrbitPalette
+        @Composable @ReadOnlyComposable get() = LocalPalette.current
+    val type get() = OrbitType
 }
 
 fun LinkKind.label(): String = when (this) {
-    LinkKind.WIFI -> "Wi-Fi / LAN"
+    LinkKind.WIFI -> "Wi-Fi"
     LinkKind.TAILSCALE -> "Tailscale"
     LinkKind.BLUETOOTH -> "Bluetooth"
     LinkKind.RELAY -> "Relay"
 }
 
-/** Background wash colors; follow dynamic color when enabled. */
-@Immutable
-data class AuroraPalette(val a: Color, val b: Color, val c: Color, val d: Color, val bg: Color)
-
-val LocalAurora = staticCompositionLocalOf {
-    AuroraPalette(Color(0xFFDDE1FF), Color(0xFFE9E3FF), Color(0xFFDDF6EE), Color(0xFFFBE6F2), OrbitColors.Bg)
-}
-
-private val OrbitLight = lightColorScheme(
-    primary = OrbitColors.Accent,
-    onPrimary = Color.White,
-    primaryContainer = OrbitColors.AccentSoft,
-    onPrimaryContainer = OrbitColors.AccentDeep,
-    secondary = OrbitColors.Teal,
-    tertiary = OrbitColors.Pink,
-    background = OrbitColors.Bg,
-    onBackground = OrbitColors.Ink,
-    surface = OrbitColors.Card,
-    onSurface = OrbitColors.Ink,
-    surfaceVariant = Color(0xFFF0F1FA),
-    onSurfaceVariant = OrbitColors.Sub,
-    surfaceContainer = Color.White,
-    surfaceContainerHigh = Color.White,
-    surfaceContainerHighest = Color(0xFFF3F4FC),
-    outline = Color(0xFFD5D8EE),
-    outlineVariant = OrbitColors.CardBorder,
-    error = OrbitColors.Red,
-)
-
-private val OrbitType = Typography().let { t ->
-    t.copy(
-        displaySmall = t.displaySmall.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, color = OrbitColors.Ink),
-        headlineLarge = t.headlineLarge.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-        labelLarge = t.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-        labelSmall = t.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp),
+private val MaterialType = Typography().let { t ->
+    fun TextStyle.o() = copy(fontFamily = Outfit)
+    Typography(
+        displayLarge = t.displayLarge.o(), displayMedium = t.displayMedium.o(), displaySmall = t.displaySmall.o(),
+        headlineLarge = t.headlineLarge.o(), headlineMedium = t.headlineMedium.o(), headlineSmall = t.headlineSmall.o().copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = t.titleLarge.o().copy(fontWeight = FontWeight.SemiBold), titleMedium = t.titleMedium.o().copy(fontWeight = FontWeight.SemiBold), titleSmall = t.titleSmall.o(),
+        bodyLarge = t.bodyLarge.o(), bodyMedium = t.bodyMedium.o(), bodySmall = t.bodySmall.o(),
+        labelLarge = t.labelLarge.o(), labelMedium = t.labelMedium.o(), labelSmall = t.labelSmall.o(),
     )
 }
 
-val MonoDigits = TextStyle(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-
+/**
+ * Orbit theme. Follows the system dark mode. With [dynamic] (Android 12+) the periwinkle primary
+ * is swapped for the wallpaper accent; everything else stays on the Periwinkle tokens.
+ */
 @Composable
-fun OrbitTheme(dynamic: Boolean = false, content: @Composable () -> Unit) {
+fun OrbitTheme(dynamic: Boolean = false, dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val ctx = LocalContext.current
-    val scheme: ColorScheme = if (dynamic && Build.VERSION.SDK_INT >= 31) {
-        dynamicLightColorScheme(ctx).copy(background = OrbitColors.Bg, surface = OrbitColors.Card)
-    } else OrbitLight
-    val aurora = if (dynamic && Build.VERSION.SDK_INT >= 31)
-        AuroraPalette(scheme.primaryContainer, scheme.secondaryContainer, scheme.tertiaryContainer, scheme.primaryContainer, OrbitColors.Bg)
-    else LocalAurora.current
-    CompositionLocalProvider(LocalAurora provides aurora) {
-        MaterialTheme(colorScheme = scheme, typography = OrbitType, content = content)
+    val palette = remember(dynamic, dark) {
+        val base = if (dark) DarkPalette else LightPalette
+        if (dynamic && Build.VERSION.SDK_INT >= 31) {
+            val dyn = if (dark) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)
+            base.copy(primary = if (dark) dyn.primary else dyn.primary, primarySoft = if (dark) dyn.primaryContainer.copy(alpha = 1f) else dyn.inversePrimary)
+        } else base
+    }
+    val scheme = remember(palette) {
+        val p = palette
+        if (p.isDark) darkColorScheme(
+            primary = p.primary, onPrimary = p.primaryInk, primaryContainer = p.primarySoft, onPrimaryContainer = p.ink,
+            secondary = p.primary, background = p.canvas, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
+            surfaceVariant = p.surfaceSunken, onSurfaceVariant = p.inkMuted, surfaceContainer = p.surface,
+            surfaceContainerLow = p.surface, surfaceContainerHigh = p.surfaceRaised, surfaceContainerHighest = p.surfaceRaised,
+            surfaceContainerLowest = p.surfaceSunken, outline = p.inkFaint, outlineVariant = p.surfaceSunken, error = p.danger,
+            inverseSurface = p.ink, inverseOnSurface = p.canvas,
+        ) else lightColorScheme(
+            primary = p.primary, onPrimary = p.primaryInk, primaryContainer = p.primarySoft, onPrimaryContainer = p.ink,
+            secondary = p.primary, background = p.canvas, onBackground = p.ink, surface = p.surface, onSurface = p.ink,
+            surfaceVariant = p.surfaceSunken, onSurfaceVariant = p.inkMuted, surfaceContainer = p.surface,
+            surfaceContainerLow = p.surface, surfaceContainerHigh = p.surfaceRaised, surfaceContainerHighest = p.surfaceRaised,
+            surfaceContainerLowest = p.surfaceRaised, outline = p.inkFaint, outlineVariant = p.surfaceSunken, error = p.danger,
+            inverseSurface = p.ink, inverseOnSurface = p.canvas,
+        )
+    }
+    CompositionLocalProvider(LocalPalette provides palette) {
+        MaterialTheme(colorScheme = scheme, typography = MaterialType, content = content)
     }
 }

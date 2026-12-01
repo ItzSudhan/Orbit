@@ -1,0 +1,7 @@
+# Outputs of scripts/build-desktop.sh (regenerate with the script)
+/appResources/
+/src/generated/
+# Gradle
+/build/
+/.gradle/
+/.kotlin/

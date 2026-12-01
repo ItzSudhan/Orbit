@@ -37,7 +37,7 @@ class CameraCaptureActivity : ComponentActivity() {
         val front = intent.getStringExtra(EXTRA_FACING) == "front"
         if (deviceId == null || !RemotePermissions.cameraGranted(this)) {
             Log.w(TAG, "camera.capture: ${if (deviceId == null) "no device" else "camera permission missing"}")
-            if (deviceId != null) RemoteNotify.info(this, "Camera permission needed", "Your Mac asked for a photo. Open Orbit and allow camera access.")
+            if (deviceId != null) RemoteNotify.info(this, "Camera permission needed", "Your computer asked for a photo. Open Orbit and allow camera access.")
             finish(); return
         }
         val future = ProcessCameraProvider.getInstance(this)
@@ -90,7 +90,7 @@ class CameraCaptureActivity : ComponentActivity() {
             val i = Intent(ctx, CameraCaptureActivity::class.java)
                 .putExtra(EXTRA_DEVICE, deviceId).putExtra(EXTRA_FACING, facing)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY)
-            RemoteNotify.launchOrNotify(ctx, i, RemoteNotify.ID_CAMERA, "Your Mac wants a photo", "Tap to take it with the ${facing} camera")
+            RemoteNotify.launchOrNotify(ctx, i, RemoteNotify.ID_CAMERA, "Your computer wants a photo", "Tap to take it with the ${facing} camera")
         }
     }
 }

@@ -5,49 +5,43 @@ struct CommandsScreen: View {
 
     var body: some View {
         @Bindable var settings = model.settings
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .bottom) {
-                    SectionHeader(title: "Commands", subtitle: "Buttons on your phone that run things on this Mac")
-                    Spacer()
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
-                            settings.commands.append(UserCommand(id: UUID().uuidString, name: "New Command", icon: "bolt.fill", command: "echo hello"))
-                        }
-                        model.commands.broadcastList()
-                    } label: { Label("Add command", systemImage: "plus") }
-                        .buttonStyle(OrbitButtonStyle(tint: Theme.cyan, prominent: true))
+        ScreenScaffold(title: "Commands", subtitle: "Buttons on your phone that run things on this Mac", scrolls: true) {
+            CircleButton(icon: "arrow.left", help: "Back to Home") { withAnimation(Theme.spring) { model.section = .orbit } }
+            Button {
+                withAnimation(Theme.spring) {
+                    settings.commands.append(UserCommand(id: UUID().uuidString, name: "New Command", icon: "bolt", command: "echo hello"))
                 }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 330), spacing: 12)], spacing: 12) {
+                model.commands.broadcastList()
+            } label: { Label("Add command", systemImage: "plus") }
+                .buttonStyle(.pill(.primary))
+        } content: {
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 360), spacing: Theme.gap)], spacing: Theme.gap) {
                     ForEach($settings.commands) { $cmd in
                         CommandEditor(cmd: $cmd) {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) { settings.commands.removeAll { $0.id == cmd.id } }
+                            withAnimation(Theme.spring) { settings.commands.removeAll { $0.id == cmd.id } }
                             model.commands.broadcastList()
                         }
-                        .transition(.scale(scale: 0.9).combined(with: .opacity))
+                        .transition(.scale(scale: 0.95).combined(with: .opacity))
                     }
                 }
 
-                HStack {
-                    Text("BUILT-IN").font(.system(size: 11, weight: .bold)).tracking(1.5).foregroundStyle(Color.fg.opacity(0.45))
-                    Spacer()
-                    Toggle(isOn: $settings.builtinCommandsEnabled) { Text("Offer built-ins to phone").font(.system(size: 12)) }
-                        .toggleStyle(.switch).controlSize(.small).tint(Theme.cyan)
+                SectionTitle(title: "Built-in", caption: "Offered to your phone") {
+                    Toggle(isOn: $settings.builtinCommandsEnabled) { Text("Enabled").type(.label).foregroundStyle(Theme.ink) }
+                        .toggleStyle(.orbit).fixedSize()
                         .onChange(of: settings.builtinCommandsEnabled) { model.commands.broadcastList() }
                 }
-                .padding(.top, 8)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                .padding(.top, 12)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], alignment: .leading, spacing: 18) {
                     ForEach(BuiltinCommand.allCases, id: \.self) { b in
-                        ActionTile(icon: b.icon, title: b.name, tint: Theme.violet, disabled: !settings.builtinCommandsEnabled) {
-                            model.commands.runBuiltin(b)
-                        }
+                        IconTile(icon: b.icon, title: b.name, disabled: !settings.builtinCommandsEnabled) { model.commands.runBuiltin(b) }
                     }
                 }
+                .padding(22)
+                .card(.surface)
                 Text("Commands run with /bin/zsh -lc as you. The list is pushed to connected phones on connect and whenever it changes.")
-                    .font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.4))
+                    .type(.caption).foregroundStyle(Theme.inkMuted)
             }
-            .padding(.horizontal, 30).padding(.top, 10).padding(.bottom, 30)
         }
     }
 }
@@ -60,40 +54,32 @@ struct CommandEditor: View {
     @State private var pushTask: Task<Void, Never>?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Theme.cyan.opacity(0.16)).frame(width: 40, height: 40)
-                    Image(systemName: cmd.icon.isEmpty ? "questionmark" : cmd.icon)
-                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.cyan)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("Name", text: $cmd.name).textFieldStyle(.plain).font(.system(size: 15, weight: .bold))
-                    TextField("SF Symbol (e.g. bolt.fill)", text: $cmd.icon).textFieldStyle(.plain).font(.system(size: 11, design: .monospaced)).foregroundStyle(Color.fg.opacity(0.5))
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 14) {
+                IconCircle(icon: cmd.icon.isEmpty ? "questionmark" : cmd.icon, size: 48, fill: Theme.primary, tint: .white)
+                VStack(alignment: .leading, spacing: 3) {
+                    TextField("Name", text: $cmd.name).textFieldStyle(.plain).font(.orbit(.headline)).foregroundStyle(Theme.ink)
+                    TextField("SF Symbol (e.g. bolt)", text: $cmd.icon).textFieldStyle(.plain).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer()
-                Button {
+                CircleButton(icon: running ? "hourglass" : "play", size: 40, kind: .sunken, help: "Run now") {
                     running = true
                     CommandsController.shell(cmd.command) { status, _ in
                         running = false
                         model.toast(status == 0 ? "checkmark.circle.fill" : "xmark.octagon.fill", "\(cmd.name) exited \(status)", nil, status == 0 ? .success : .danger)
                     }
-                } label: {
-                    Image(systemName: running ? "hourglass" : "play.fill").contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(OrbitButtonStyle(tint: Theme.mint)).help("Run now")
-                Button(action: delete) { Image(systemName: "trash") }.buttonStyle(OrbitButtonStyle(tint: Theme.red)).help("Delete")
+                CircleButton(icon: "trash", size: 40, kind: .sunken, help: "Delete", action: delete)
             }
             TextField("shell command", text: $cmd.command, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 13, design: .monospaced))
                 .lineLimit(1...4)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.inset))
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(Theme.surfaceSunken))
         }
-        .padding(16)
-        .glass(20)
+        .padding(20)
+        .card(.surface)
         .onChange(of: cmd) {
             pushTask?.cancel()
             pushTask = Task { @MainActor in

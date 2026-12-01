@@ -30,6 +30,7 @@ final class BatteryController {
         let t = Timer(timeInterval: 300, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lastSent = nil; self?.changed() }
         }
+        t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

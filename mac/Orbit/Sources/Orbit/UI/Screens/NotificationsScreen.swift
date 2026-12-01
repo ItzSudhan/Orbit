@@ -6,41 +6,32 @@ struct NotificationsScreen: View {
 
     var body: some View {
         @Bindable var settings = model.settings
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .bottom) {
-                SectionHeader(title: "Notifications", subtitle: model.notifications.isEmpty ? "Mirrored from your phone" : "\(model.notifications.count) from your phone")
-                Spacer()
-                Toggle(isOn: $settings.notificationMirroring) { Text("Show in Notification Center").font(.system(size: 12, weight: .medium)) }
-                    .toggleStyle(.switch).controlSize(.small).tint(Theme.cyan)
-                Button {
-                    for n in model.notifications { model.dismissNotification(n) }
-                } label: { Label("Dismiss all", systemImage: "xmark.circle") }
-                    .buttonStyle(OrbitButtonStyle())
-                    .disabled(model.notifications.isEmpty)
-            }
+        ScreenScaffold(title: "Notifications", subtitle: model.notifications.isEmpty ? "Mirrored from your phone" : "\(model.notifications.count) from your phone",
+                       maxWidth: 1100, scrolls: true) {
+            Toggle(isOn: $settings.notificationMirroring) { Text("Notification Center").type(.label).foregroundStyle(Theme.ink) }
+                .toggleStyle(.orbit).fixedSize()
+                .padding(.horizontal, 16).frame(height: 44).background(Capsule().fill(Theme.surfaceRaised))
+            Button {
+                for n in model.notifications { model.dismissNotification(n) }
+            } label: { Label("Dismiss all", systemImage: "xmark") }
+                .buttonStyle(.pill)
+                .disabled(model.notifications.isEmpty)
+        } content: {
             if model.notifications.isEmpty {
-                EmptyState(icon: "bell.badge", title: "All caught up",
+                EmptyState(icon: "bell", title: "All caught up",
                            text: "Notifications from your phone appear here and in Notification Center. Reply, run actions or dismiss them right from the Mac.")
+                    .frame(height: 420)
             } else {
-                ScrollView(showsIndicators: false) {
-                    LazyVStack(spacing: 10) {
-                        ForEach(model.notifications, id: \.key) { n in
-                            NotificationCard(n: n)
-                                .transition(.asymmetric(insertion: .move(edge: .top).combined(with: .opacity),
-                                                        removal: .move(edge: .trailing).combined(with: .opacity)))
-                        }
-                    }
-                    .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.notifications.map(\.key))
-                    .padding(.bottom, 20)
+                ListContainer {
+                    ForEach(model.notifications, id: \.key) { n in NotificationRow(n: n) }
                 }
+                .animation(Theme.spring, value: model.notifications.map(\.key))
             }
         }
-        .padding(.horizontal, 30).padding(.top, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
-struct NotificationCard: View {
+struct NotificationRow: View {
     @Environment(AppModel.self) private var model
     let n: PhoneNotification
     @State private var replying = false
@@ -50,73 +41,75 @@ struct NotificationCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 12) {
-                icon
+            HStack(alignment: .top, spacing: 14) {
+                AppIcon(n: n).frame(width: 42)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack {
-                        Text(n.appName.uppercased()).font(.system(size: 10, weight: .bold)).tracking(1).foregroundStyle(Theme.cyan.opacity(0.85))
-                        Text("· \(model.deviceName(n.deviceId))").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.fg.opacity(0.4))
-                        Spacer()
-                        Text(n.time, format: .relative(presentation: .named)).font(.system(size: 10)).foregroundStyle(Color.fg.opacity(0.4))
+                    HStack(spacing: 6) {
+                        Text(n.appName).type(.caption).foregroundStyle(Theme.primary)
+                        Text("· \(model.deviceName(n.deviceId))").type(.caption).foregroundStyle(Theme.inkMuted)
                     }
-                    if !n.title.isEmpty { Text(n.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.fg) }
-                    if !n.text.isEmpty { Text(n.text).font(.system(size: 13)).foregroundStyle(Color.fg.opacity(0.75)).lineLimit(6).textSelection(.enabled) }
+                    if !n.title.isEmpty { Text(n.title).type(.headline).foregroundStyle(Theme.ink) }
+                    if !n.text.isEmpty { Text(n.text).type(.body).foregroundStyle(Theme.ink.opacity(0.8)).lineLimit(6).textSelection(.enabled) }
                 }
+                Spacer(minLength: 10)
+                VStack(alignment: .trailing, spacing: 8) {
+                    Text(n.time, format: .relative(presentation: .named)).type(.caption).foregroundStyle(Theme.inkMuted)
+                    CircleButton(icon: "xmark", size: 32, kind: .sunken, help: n.dismissable ? "Dismiss on phone" : "Remove") { model.dismissNotification(n) }
+                }
+            }
+            if n.replyable || !n.actions.isEmpty {
+                HStack(spacing: 8) {
+                    if n.replyable {
+                        Button { withAnimation(Theme.spring) { replying.toggle(); focused = replying } } label: {
+                            Label("Reply", systemImage: "arrowshape.turn.up.left")
+                        }
+                        .buttonStyle(.pill(replying ? .primary : .sunken, compact: true))
+                    }
+                    ForEach(n.actions, id: \.self) { a in
+                        Button(a) { model.action(n, a) }.buttonStyle(.pill(.accent, compact: true))
+                    }
+                }
+                .padding(.leading, 56)
             }
             if replying {
                 HStack(spacing: 8) {
-                    TextField("Reply…", text: $reply)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Capsule().fill(Color.fg.opacity(0.08)))
-                        .overlay(Capsule().strokeBorder(Theme.cyan.opacity(0.4)))
+                    PillField(placeholder: "Reply…", text: $reply, fill: Theme.surfaceSunken, onSubmit: send)
                         .focused($focused)
-                        .onSubmit(send)
-                    Button(action: send) { Image(systemName: "paperplane.fill") }
-                        .buttonStyle(OrbitButtonStyle(tint: Theme.cyan, prominent: true))
+                    CircleButton(icon: "paperplane", size: 46, kind: .primary, help: "Send") { send() }
                         .disabled(reply.isEmpty)
                 }
+                .padding(.leading, 56)
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if n.replyable || !n.actions.isEmpty || n.dismissable {
-                HStack(spacing: 6) {
-                    if n.replyable {
-                        Button { withAnimation(.spring(response: 0.3)) { replying.toggle(); focused = replying } } label: {
-                            Label("Reply", systemImage: "arrowshape.turn.up.left.fill")
-                        }.buttonStyle(OrbitButtonStyle(tint: Theme.cyan))
-                    }
-                    ForEach(n.actions, id: \.self) { a in
-                        Button(a) { model.action(n, a) }.buttonStyle(OrbitButtonStyle(tint: Theme.violet))
-                    }
-                    Spacer()
-                    Button { model.dismissNotification(n) } label: { Image(systemName: "xmark") }
-                        .buttonStyle(OrbitButtonStyle(tint: Theme.red))
-                        .help(n.dismissable ? "Dismiss on phone" : "Remove")
-                }
-                .opacity(hover || replying ? 1 : 0.75)
-            }
         }
-        .padding(16)
-        .tile(20, hover: hover)
-        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
-    }
-
-    @ViewBuilder private var icon: some View {
-        if let png = n.iconPNG, let img = NSImage(data: png) {
-            Image(nsImage: img).resizable().interpolation(.high).frame(width: 36, height: 36).clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-        } else {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(LinearGradient(colors: [Theme.violet.opacity(0.6), Theme.cyan.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Text(String(n.appName.prefix(1))).font(.system(size: 16, weight: .bold))
-            }
-            .frame(width: 36, height: 36)
-        }
+        .padding(.horizontal, 16).padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(hover ? Theme.surfaceSunken.opacity(0.5) : .clear).padding(.horizontal, 6))
+        .onHover { hover = $0 }
     }
 
     private func send() {
         model.reply(n, reply)
         reply = ""
-        withAnimation { replying = false }
+        withAnimation(Theme.spring) { replying = false }
+    }
+}
+
+struct AppIcon: View {
+    let n: PhoneNotification
+    var size: CGFloat = 42
+    var body: some View {
+        if let png = n.iconPNG, let img = NSImage(data: png) {
+            ZStack {
+                Circle().fill(Theme.surfaceSunken)
+                Image(nsImage: img).resizable().interpolation(.high).frame(width: size * 0.55, height: size * 0.55)
+            }
+            .frame(width: size, height: size)
+        } else {
+            ZStack {
+                Circle().fill(Theme.surfaceSunken)
+                Text(String(n.appName.prefix(1))).font(.outfit(size * 0.4, .semibold)).foregroundStyle(Theme.primary)
+            }
+            .frame(width: size, height: size)
+        }
     }
 }

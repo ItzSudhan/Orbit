@@ -4,18 +4,17 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @Namespace private var ns
 
     var body: some View {
         @Bindable var model = model
         ZStack {
-            AppBackground(paused: !model.windowVisible)
+            Theme.canvas.ignoresSafeArea()
             HStack(spacing: 0) {
-                Sidebar(ns: ns)
-                    .padding(.leading, 18).padding(.top, 12).padding(.bottom, 18)
+                Sidebar()
                 ZStack {
                     switch model.section {
-                    case .orbit: OrbitScreen().transition(.screen)
+                    case .orbit: HomeScreen().transition(.screen)
+                    case .device: DeviceScreen().transition(.screen)
                     case .discover: DiscoverScreen().transition(.screen)
                     case .messages: MessagesScreen().transition(.screen)
                     case .files: FilesScreen().transition(.screen)
@@ -28,51 +27,56 @@ struct RootView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.spring(response: 0.5, dampingFraction: 0.85), value: model.section)
+                .animation(Theme.spring, value: model.section)
             }
-            VStack {
+            VStack(spacing: 10) {
                 if let call = model.call { CallBanner(call: call).transition(.move(edge: .top).combined(with: .opacity)) }
                 ToastStack()
                 Spacer()
             }
             .padding(.top, 18)
-            .animation(.spring(response: 0.45, dampingFraction: 0.75), value: model.call)
+            .animation(Theme.spring, value: model.call)
             .allowsHitTesting(model.call != nil || !model.toasts.isEmpty)
 
             if model.pairRequest != nil {
-                PairPromptOverlay().transition(.opacity.combined(with: .scale(scale: 1.06)))
+                PairPromptOverlay().transition(.opacity.combined(with: .scale(scale: 1.04)))
             }
             if model.showQR {
-                QRPairingOverlay().transition(.opacity.combined(with: .scale(scale: 0.94)))
+                QRPairingOverlay().transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             if model.showActions {
-                ActionsSheet().transition(.opacity.combined(with: .scale(scale: 0.96)))
+                ActionsSheet().transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
             if let v = model.phone.viewer {
-                ViewerOverlay(item: v).transition(.opacity.combined(with: .scale(scale: 0.94)))
+                ViewerOverlay(item: v).transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
             if let c = model.system.countdown {
-                PowerCountdownBanner(c: c).transition(.opacity.combined(with: .scale(scale: 1.05)))
+                PowerCountdownBanner(c: c).transition(.opacity.combined(with: .scale(scale: 1.04)))
+            }
+            if model.updater.showSheet {
+                UpdateSheet().transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
             if model.showOnboarding {
                 OnboardingView().transition(.opacity)
             }
         }
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.pairRequest)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: model.showQR)
-        .animation(.easeInOut(duration: 0.4), value: model.showOnboarding)
-        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.showActions)
-        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.phone.viewer)
-        .animation(.spring(response: 0.4, dampingFraction: 0.82), value: model.system.countdown)
+        .font(.orbit(.body))
+        .foregroundStyle(Theme.ink)
+        .animation(Theme.spring, value: model.pairRequest)
+        .animation(Theme.spring, value: model.showQR)
+        .animation(.easeInOut(duration: 0.35), value: model.showOnboarding)
+        .animation(Theme.spring, value: model.showActions)
+        .animation(Theme.spring, value: model.phone.viewer)
+        .animation(Theme.spring, value: model.system.countdown)
+        .animation(Theme.spring, value: model.updater.showSheet)
         .background(WindowObserver { visible in model.windowVisible = visible })
-
     }
 }
 
 extension AnyTransition {
+    /// Crossfade + 10 px slide.
     static var screen: AnyTransition {
-        .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97)).combined(with: .offset(y: 12)),
-                    removal: .opacity.combined(with: .scale(scale: 1.02)))
+        .asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity)
     }
 }
 
@@ -98,7 +102,9 @@ struct WindowObserver: NSViewRepresentable {
             guard let w = window else { return }
             w.isMovableByWindowBackground = true
             w.titlebarAppearsTransparent = true
-            w.backgroundColor = .windowBackgroundColor
+            w.backgroundColor = NSColor(name: nil) { ap in
+                ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: 0x12141C) : NSColor(hex: 0xE3E8F6)
+            }
             let names: [Notification.Name] = [NSWindow.didChangeOcclusionStateNotification, NSWindow.didMiniaturizeNotification,
                                               NSWindow.didDeminiaturizeNotification, NSWindow.willCloseNotification]
             for n in names {
@@ -118,70 +124,49 @@ struct WindowObserver: NSViewRepresentable {
 
 // MARK: - Sidebar
 
+/// Slim column on the canvas: circle buttons with labels, the selected one filled primary.
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.colorScheme) private var scheme
-    let ns: Namespace.ID
-    @State private var hover: AppSection?
 
     var body: some View {
-        VStack(spacing: 8) {
-            ForEach(AppSection.sidebar) { s in
-                let selected = model.section == s || (s == .orbit && model.section == .commands)
-                Button {
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { model.section = s }
-                } label: {
-                    ZStack {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(LinearGradient(colors: [Theme.periwinkle.opacity(0.85), Theme.periwinkle], startPoint: .top, endPoint: .bottom))
-                                .shadow(color: Theme.periwinkle.opacity(0.45), radius: 10, y: 4)
-                                .matchedGeometryEffect(id: "sel", in: ns)
-                        } else if hover == s {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.fg.opacity(0.06))
-                        }
-                        Group {
-                            if s == .orbit {
-                                OrbitGlyph(color: selected ? (scheme == .dark ? .white : Color(nsColor: NSColor(hex: 0x1C2140))) : Color.fg.opacity(0.65))
-                                    .frame(width: 26, height: 26)
-                            } else {
-                                Image(systemName: s.icon)
-                                    .font(.system(size: 21, weight: .regular))
-                                    .foregroundStyle(selected ? Color.white : Color.fg.opacity(0.65))
-                                    .symbolEffect(.bounce, value: selected)
-                            }
-                        }
-                        if let n = badge(s), n > 0 {
-                            Text("\(min(n, 99))")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundStyle(Color.fg)
-                                .padding(.horizontal, 4).frame(minWidth: 17, minHeight: 17)
-                                .background(Capsule().fill(Theme.red))
-                                .overlay(Capsule().strokeBorder(Color.card, lineWidth: 1.5))
-                                .offset(x: 13, y: -12)
-                        }
-                    }
-                    .frame(width: 52, height: 52)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(PressableStyle())
-                .onHover { hover = $0 ? s : (hover == s ? nil : hover) }
-                .help(s.title)
+        VStack(spacing: 0) {
+            // Leave room for the traffic lights.
+            Color.clear.frame(height: 40)
+            AppIconImage()
+                .frame(width: 40, height: 40)
+            .padding(.bottom, 14)
+            .help("Orbit")
+
+            ViewThatFits(in: .vertical) {
+                items(labels: true)
+                items(labels: false)
             }
-            Spacer()
-            VStack(spacing: 8) {
-                StatusDot(color: model.nodeRunning ? (model.connectedPaired.isEmpty ? Theme.amber : Theme.mint) : Theme.red)
-                    .frame(width: 12, height: 12).scaleEffect(1.4)
-                Text("\(model.connectedPaired.count)")
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.8))
-            }
-            .padding(.bottom, 22)
-            .help(model.nodeRunning ? "\(model.connectedPaired.count) device(s) connected" : (model.nodeError ?? "Offline"))
+            Spacer(minLength: 8)
+            status.padding(.bottom, 18)
         }
-        .padding(.top, 22)
-        .frame(width: 80)
+        .frame(width: 92)
         .frame(maxHeight: .infinity)
-        .glass(30)
+    }
+
+    private func items(labels: Bool) -> some View {
+        VStack(spacing: labels ? 10 : 8) {
+            ForEach(AppSection.sidebar) { s in
+                SidebarItem(section: s, selected: isSelected(s), badge: badge(s), showLabel: labels)
+            }
+        }
+    }
+
+    private func isSelected(_ s: AppSection) -> Bool {
+        model.section == s || (s == .orbit && (model.section == .commands || model.section == .device))
+    }
+
+    private var status: some View {
+        let color = model.nodeRunning ? (model.connectedPaired.isEmpty ? Theme.warning : Theme.success) : Theme.danger
+        return VStack(spacing: 4) {
+            StatusDot(color: color, size: 9)
+            Text("\(model.connectedPaired.count)").font(.outfit(12, .semibold)).foregroundStyle(Theme.inkMuted)
+        }
+        .help(model.nodeRunning ? "\(model.connectedPaired.count) device(s) connected" : (model.nodeError ?? "Offline"))
     }
 
     private func badge(_ s: AppSection) -> Int? {
@@ -194,26 +179,35 @@ struct Sidebar: View {
     }
 }
 
-struct OrbitLogo: View {
+struct SidebarItem: View {
+    @Environment(AppModel.self) private var model
+    let section: AppSection
+    let selected: Bool
+    let badge: Int?
+    let showLabel: Bool
+    @State private var hover = false
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
-            let t = ctx.date.timeIntervalSinceReferenceDate
-            Canvas { g, s in
-                let c = CGPoint(x: s.width / 2, y: s.height / 2)
-                let r = s.width * 0.42
-                g.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r * 0.45, width: r * 2, height: r * 0.9)),
-                         with: .linearGradient(Gradient(colors: [Theme.cyan, Theme.pink]), startPoint: .zero, endPoint: CGPoint(x: s.width, y: s.height)), lineWidth: 1.6)
-                let core = s.width * 0.17
-                g.drawLayer { l in
-                    l.addFilter(.blur(radius: 4))
-                    l.fill(Path(ellipseIn: CGRect(x: c.x - core * 1.4, y: c.y - core * 1.4, width: core * 2.8, height: core * 2.8)), with: .color(Theme.cyan.opacity(0.7)))
+        Button {
+            withAnimation(Theme.spring) { model.section = section }
+        } label: {
+            VStack(spacing: 5) {
+                CircleGlyph(icon: section.icon, size: 46, kind: selected ? .primary : (hover ? .raised : .surface), hover: false)
+                    .shadow(color: selected ? Theme.primary.opacity(0.3) : .clear, radius: 8, y: 4)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge, badge > 0 { CountBadge(count: badge).offset(x: 5, y: -4) }
+                    }
+                if showLabel {
+                    Text(section.shortTitle).font(.outfit(11, selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? Theme.ink : Theme.inkMuted)
                 }
-                g.fill(Path(ellipseIn: CGRect(x: c.x - core, y: c.y - core, width: core * 2, height: core * 2)), with: .color(Theme.periwinkle))
-                let a = t * 1.2
-                let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r * 0.45)
-                g.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(Theme.pink))
             }
+            .frame(width: 80)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressableStyle(scale: 0.93))
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .help(section.title)
     }
 }
 
@@ -225,26 +219,25 @@ struct ToastStack: View {
         VStack(spacing: 8) {
             ForEach(model.toasts) { t in
                 HStack(spacing: 12) {
-                    Image(systemName: t.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(Theme.tint(t.tint))
-                        .symbolEffect(.bounce, options: .nonRepeating)
-                        .frame(width: 22)
+                    IconCircle(icon: t.icon, size: 36, fill: Theme.tint(t.tint).opacity(0.14), tint: Theme.tint(t.tint))
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(t.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.fg)
+                        Text(t.title).type(.label).foregroundStyle(Theme.ink).lineLimit(1)
                         if let s = t.subtitle, !s.isEmpty {
-                            Text(s).font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.6)).lineLimit(1)
+                            Text(s).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                         }
                     }
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .frame(minWidth: 240, maxWidth: 420, alignment: .leading)
-                .glass(16, highlight: Theme.tint(t.tint))
-                .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.9)))
+                .padding(.leading, 8).padding(.trailing, 20).padding(.vertical, 8)
+                .frame(minWidth: 260, maxWidth: 440, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+                .background(Capsule().fill(Theme.surfaceRaised))
+                .shadow(color: Color.black.opacity(0.08), radius: 18, y: 8)
+                .transition(.move(edge: .top).combined(with: .opacity))
                 .onTapGesture { model.toasts.removeAll { $0.id == t.id } }
             }
         }
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: model.toasts)
+        .animation(Theme.spring, value: model.toasts)
     }
 }
 
@@ -255,24 +248,25 @@ struct CallBanner: View {
     var body: some View {
         HStack(spacing: 14) {
             ZStack {
-                Circle().fill(Theme.mint.opacity(0.25)).frame(width: 44, height: 44).scaleEffect(ring ? 1.25 : 1)
-                Image(systemName: call.event == "talking" ? "phone.connection.fill" : "phone.fill")
-                    .font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.mint)
+                Circle().fill(Theme.success.opacity(0.25)).scaleEffect(ring ? 1.25 : 1)
+                Circle().fill(Theme.success)
+                Image(systemName: call.event == "talking" ? "phone.connection" : "phone")
+                    .font(.system(size: 18, weight: .regular)).foregroundStyle(.white)
                     .symbolEffect(.wiggle, options: .repeat(.continuous), isActive: call.event == "ringing")
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(call.event == "talking" ? "On a call" : "Incoming call").font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.fg.opacity(0.6))
-                Text(call.contact ?? call.number).font(.system(size: 16, weight: .bold)).foregroundStyle(Color.fg)
-                if call.contact != nil { Text(call.number).font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.5)) }
+            .frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(call.event == "talking" ? "On a call" : "Incoming call").type(.caption).foregroundStyle(.white.opacity(0.75))
+                Text(call.contact ?? call.number).type(.title2).foregroundStyle(.white)
+                if call.contact != nil { Text(call.number).type(.caption).foregroundStyle(.white.opacity(0.75)) }
             }
             Spacer(minLength: 16)
-            Text("on \(model.deviceName(call.deviceId))").font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.5))
-            Button { model.call = nil } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .bold)) }
-                .buttonStyle(OrbitButtonStyle())
+            StatusChip(text: model.deviceName(call.deviceId), icon: "iphone.gen3", kind: .accent, compact: true)
+            CircleButton(icon: "xmark", size: 40, kind: .onPrimary, help: "Hide") { model.call = nil }
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .frame(width: 440)
-        .glass(22, highlight: Theme.mint)
+        .padding(.leading, 12).padding(.trailing, 14).padding(.vertical, 12)
+        .frame(width: 480)
+        .card(.primary, radius: Theme.rXL)
         .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever()) { ring = true } }
     }
 }

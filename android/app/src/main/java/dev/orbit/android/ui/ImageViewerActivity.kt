@@ -47,7 +47,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import dev.orbit.android.data.OrbitRepository
-import dev.orbit.android.ui.components.GlassButton
+import dev.orbit.android.ui.components.PrimaryButton
+import dev.orbit.android.ui.components.Tone
 import dev.orbit.android.ui.theme.OrbitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -64,7 +65,17 @@ class ImageViewerActivity : ComponentActivity() {
             OrbitTheme {
                 val bmp by produceState<ImageBitmap?>(null, uri) {
                     value = withContext(Dispatchers.IO) {
-                        runCatching { contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull()
+                        runCatching {
+                            // Downsample to ~2x the screen's long edge (enough for zoom) to keep memory low.
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                            val dm = resources.displayMetrics
+                            val target = 2 * maxOf(dm.widthPixels, dm.heightPixels)
+                            var sample = 1
+                            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= target) sample *= 2
+                            val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts)?.asImageBitmap() }
+                        }.getOrNull()
                     }
                 }
                 var scale by remember { mutableFloatStateOf(1f) }
@@ -88,7 +99,7 @@ class ImageViewerActivity : ComponentActivity() {
                         Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp).weight(1f))
                     }
                     Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        GlassButton("Saved", icon = Icons.Rounded.Download) { OrbitRepository.emit("Saved to Downloads/Orbit") }
+                        PrimaryButton("Saved", { OrbitRepository.emit("Saved to Downloads/Orbit") }, icon = Icons.Rounded.Download, tone = Tone.Raised, height = 46.dp)
                         GlassButton("Share", icon = Icons.Rounded.Share) {
                             startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(contentResolver.getType(uri) ?: "image/*")
                                 .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
@@ -102,3 +113,7 @@ class ImageViewerActivity : ComponentActivity() {
         }
     }
 }
+
+@androidx.compose.runtime.Composable
+private fun GlassButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) =
+    PrimaryButton(text, onClick, icon = icon, tone = Tone.Raised, height = 46.dp)

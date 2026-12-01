@@ -164,7 +164,7 @@ internal object PhoneState {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (!nm.isNotificationPolicyAccessGranted) {
             Log.w(TAG, "dnd: notification policy access not granted")
-            RemoteNotify.info(ctx, "Allow Do Not Disturb access", "Your Mac tried to toggle Do Not Disturb. Grant Orbit Do Not Disturb access in Settings.")
+            RemoteNotify.info(ctx, "Allow Do Not Disturb access", "Your computer tried to toggle Do Not Disturb. Grant Orbit Do Not Disturb access in Settings.")
             return
         }
         nm.setInterruptionFilter(if (enabled) NotificationManager.INTERRUPTION_FILTER_PRIORITY else NotificationManager.INTERRUPTION_FILTER_ALL)

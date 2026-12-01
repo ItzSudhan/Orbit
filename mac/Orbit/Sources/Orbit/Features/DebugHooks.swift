@@ -4,9 +4,10 @@ import AppKit
 /// After every batch it writes `<dataDir>/debug-state.json` (devices, transfers, notifications…).
 ///
 ///   send <path> [path…] | ping | clip <text> | url <url> | text <text> | findphone
-///   section <orbit|transfers|notifications|media|commands|settings> | select <id-prefix>
+///   section <orbit|transfers|notifications|media|commands|settings> | select <id-prefix> | unpair <id-prefix>
 ///   qr | qrclose | onboarding <on|off> | ring | stopring | pair <id-prefix> | actions [off] | viewer <path>
-///   appearance <light|dark|system> | state | quit
+///   appearance <light|dark|system> | size <w> <h> | state | quit
+///   update <check|sheet|nosheet|install|undismiss>
 @MainActor
 final class DebugHooks {
     private unowned let model: AppModel
@@ -51,6 +52,7 @@ final class DebugHooks {
         case "section": if let s = AppSection(rawValue: arg) { model.section = s }
         case "select": model.selectedDeviceId = model.devices.keys.first { $0.hasPrefix(arg) }
         case "pair": if let id = model.devices.keys.first(where: { $0.hasPrefix(arg) }) { model.requestPairing(id) }
+        case "unpair": if let id = model.devices.keys.first(where: { $0.hasPrefix(arg) }) { model.unpair(id) }
         case "qr": model.openQR()
         case "qrclose": model.closeQR()
         case "onboarding": model.showOnboarding = arg == "on"
@@ -59,6 +61,21 @@ final class DebugHooks {
         case "actions": model.showActions = arg != "off"
         case "viewer": model.phone.viewer = arg.isEmpty ? nil : ViewerItem(path: arg, title: "Screenshot", subtitle: "from \(model.primaryDevice?.name ?? "phone")")
         case "appearance": model.settings.appearance = arg; model.settings.applyAppearance()
+        case "size":
+            let n = arg.split(separator: " ").compactMap { Double($0) }
+            if n.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.title == "Orbit" }) {
+                let o = w.screen?.visibleFrame.origin ?? .zero
+                w.setFrame(NSRect(x: o.x, y: o.y, width: n[0], height: n[1]), display: true)
+            }
+        case "update":
+            switch arg {
+            case "check": model.updater.check(userInitiated: true)
+            case "sheet": model.updater.showSheet = true
+            case "nosheet": model.updater.showSheet = false
+            case "install": model.updater.installAvailable()
+            case "undismiss": model.settings.updateDismissedVersion = ""
+            default: break
+            }
         case "quit": NSApp.terminate(nil)
         default: break
         }
@@ -88,6 +105,12 @@ final class DebugHooks {
             "ringing": model.findMy.ringingFrom ?? "",
             "windows": windows, "section": model.section.rawValue,
             "accessibility": model.input.trusted, "ble": model.bluetooth.status,
+            "update": [
+                "running": model.updater.currentVersion, "latest": model.updater.latest?.version ?? "",
+                "available": model.updater.available?.version ?? "", "check": "\(model.updater.checkState)",
+                "phase": "\(model.updater.phase)", "history": model.updater.history.map(\.version),
+                "sheet": model.updater.showSheet,
+            ] as [String: Any],
         ]
         if let d = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: stateURL)

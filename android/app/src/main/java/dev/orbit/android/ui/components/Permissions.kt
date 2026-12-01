@@ -56,7 +56,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.orbit.android.feature.NotificationMirrorService
 import dev.orbit.android.feature.remote.RemotePermissions
 import dev.orbit.android.service.OrbitService
-import dev.orbit.android.ui.theme.OrbitColors
 
 class PermItem(
     val key: String, val title: String, val why: String, val icon: ImageVector, val color: Color,
@@ -69,28 +68,28 @@ private fun g(c: Context, vararg p: String) = p.all { RemotePermissions.granted(
 
 @SuppressLint("BatteryLife")
 fun permissionItems(): List<PermItem> = buildList {
-    if (Build.VERSION.SDK_INT >= 33) add(PermItem("post", "Notifications", "Connection status, pairing requests, incoming files", Icons.Rounded.Notifications, OrbitColors.Accent,
+    if (Build.VERSION.SDK_INT >= 33) add(PermItem("post", "Notifications", "Connection status, pairing requests, incoming files", Icons.Rounded.Notifications, Color.Unspecified,
         { g(it, Manifest.permission.POST_NOTIFICATIONS) }, arrayOf(Manifest.permission.POST_NOTIFICATIONS)))
-    add(PermItem("listener", "Notification access", "Mirror notifications to the Mac and share phone media", Icons.Rounded.NotificationsActive, OrbitColors.Amber,
+    add(PermItem("listener", "Notification access", "Mirror notifications to your computer and share phone media", Icons.Rounded.NotificationsActive, Color.Unspecified,
         { NotificationMirrorService.isEnabled(it) }, open = { it.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }))
-    add(PermItem("a11y", "Remote control (Accessibility)", "Let your Mac tap, swipe, type and lock this phone", Icons.Rounded.TouchApp, OrbitColors.Purple,
+    add(PermItem("a11y", "Remote control (Accessibility)", "Let your computer tap, swipe, type and lock this phone", Icons.Rounded.TouchApp, Color.Unspecified,
         { RemotePermissions.accessibilityEnabled(it) }, open = { RemotePermissions.openAccessibilitySettings(it) }))
-    add(PermItem("files", "All files access", "Browse this phone's storage from the Mac", Icons.Rounded.Folder, OrbitColors.Orange,
+    add(PermItem("files", "All files access", "Browse this phone's storage from your computer", Icons.Rounded.Folder, Color.Unspecified,
         { RemotePermissions.allFilesGranted(it) }, open = { RemotePermissions.openAllFilesSettings(it) }))
-    add(PermItem("media", "Photos & media", "Fallback file browsing and thumbnails", Icons.Rounded.Photo, OrbitColors.Pink,
+    add(PermItem("media", "Photos & media", "Fallback file browsing and thumbnails", Icons.Rounded.Photo, Color.Unspecified,
         { g(it, *RemotePermissions.mediaPermissions) }, RemotePermissions.mediaPermissions))
-    add(PermItem("sms", "SMS & contacts", "Read and send texts from the Mac (sideload builds)", Icons.Rounded.Sms, OrbitColors.Green,
+    add(PermItem("sms", "SMS & contacts", "Read and send texts from your computer (sideload builds)", Icons.Rounded.Sms, Color.Unspecified,
         { g(it, *RemotePermissions.smsPermissions) && g(it, Manifest.permission.READ_CONTACTS) }, RemotePermissions.smsPermissions + Manifest.permission.READ_CONTACTS))
-    add(PermItem("phone", "Phone calls", "Show incoming and missed calls on the Mac", Icons.Rounded.Phone, OrbitColors.Teal,
+    add(PermItem("phone", "Phone calls", "Show incoming and missed calls on your computer", Icons.Rounded.Phone, Color.Unspecified,
         { g(it, Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG) }, arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG)))
-    add(PermItem("camera", "Camera", "Scan pairing codes; let the Mac take a photo", Icons.Rounded.CameraAlt, OrbitColors.Blue,
+    add(PermItem("camera", "Camera", "Scan pairing codes; let your computer take a photo", Icons.Rounded.CameraAlt, Color.Unspecified,
         { g(it, Manifest.permission.CAMERA) }, arrayOf(Manifest.permission.CAMERA)))
     val bt = if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
-    add(PermItem("bt", "Nearby devices", "Bluetooth LE link when Wi-Fi is unavailable", Icons.Rounded.Bluetooth, OrbitColors.Purple,
+    add(PermItem("bt", "Nearby devices", "Bluetooth LE link when Wi-Fi is unavailable", Icons.Rounded.Bluetooth, Color.Unspecified,
         { g(it, *bt) }, bt))
-    add(PermItem("dnd", "Do Not Disturb access", "Let the Mac toggle Do Not Disturb", Icons.Rounded.DoNotDisturbOn, OrbitColors.Sub,
+    add(PermItem("dnd", "Do Not Disturb access", "Let your computer toggle Do Not Disturb", Icons.Rounded.DoNotDisturbOn, Color.Unspecified,
         { RemotePermissions.dndAccessGranted(it) }, open = { RemotePermissions.openDndSettings(it) }))
-    add(PermItem("battery", "Run in background", "Keep the link alive with battery optimization off", Icons.Rounded.BatteryChargingFull, OrbitColors.Teal,
+    add(PermItem("battery", "Run in background", "Keep the link alive with battery optimization off", Icons.Rounded.BatteryChargingFull, Color.Unspecified,
         { it.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(it.packageName) },
         open = { runCatching { it.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${it.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }))
 }
@@ -118,28 +117,14 @@ fun PermissionList(items: List<PermItem> = remember { permissionItems() }) {
         OrbitService.start(ctx, OrbitService.ACTION_BLE_RESTART)
     }
     Column {
-        items.forEach { p ->
+        items.forEachIndexed { i, p ->
             val ok = remember(tick, bump) { runCatching { p.granted(ctx) }.getOrDefault(false) }
-            Row(
-                Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                    .clickable(enabled = !ok) { if (p.runtime != null) launcher.launch(p.runtime) else p.open?.invoke(ctx) }
-                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(p.color.copy(alpha = 0.13f)), contentAlignment = Alignment.Center) {
-                    Icon(p.icon, null, tint = p.color, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(p.title, style = MaterialTheme.typography.titleSmall, color = OrbitColors.Ink)
-                    Text(p.why, style = MaterialTheme.typography.bodySmall, color = OrbitColors.Sub)
-                }
-                Spacer(Modifier.width(8.dp))
-                if (ok) Box(Modifier.size(28.dp).clip(CircleShape).background(OrbitColors.Green.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Check, "Granted", tint = OrbitColors.Green, modifier = Modifier.size(18.dp))
-                } else Text("Allow", color = Color.White, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clip(CircleShape).background(OrbitColors.Accent).padding(horizontal = 14.dp, vertical = 7.dp))
-            }
+            ListRow(
+                p.title, subtitle = p.why, divider = i > 0,
+                leading = { IconCircle(p.icon, filled = ok) },
+                onClick = if (ok) null else ({ if (p.runtime != null) launcher.launch(p.runtime) else p.open?.invoke(ctx) }),
+                trailing = { if (ok) CheckCircle(true) else Pill("Allow", tone = Tone.Primary, height = 32.dp) },
+            )
         }
     }
 }

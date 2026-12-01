@@ -122,7 +122,7 @@ class OrbitListener(private val ctx: Context, private val onConnected: (DeviceIn
         repo.touch(deviceId)
         val body = runCatching { JSONObject(bodyJson) }.getOrElse { JSONObject() }
         val device = repo.devices.value[deviceId]
-        val name = device?.name ?: "Mac"
+        val name = device?.name ?: "your computer"
         try {
             route(deviceId, name, packetType, body)
         } catch (e: Exception) {
@@ -145,7 +145,7 @@ class OrbitListener(private val ctx: Context, private val onConnected: (DeviceIn
             "screen.stream.state" -> {
                 val err = body.optString("error").ifEmpty { null }
                 repo.streamState.update { it.copy(active = body.optBoolean("active"), error = err) }
-                if (err != null) repo.emit("Mac screen: $err", true)
+                if (err != null) repo.emit("Screen: $err", true)
             }
             "fs.listing" -> {
                 val arr = body.optJSONArray("entries")
@@ -243,7 +243,12 @@ class OrbitFrames : FrameListener {
         if (channel.toInt() != 1 || data.size < 5) return
         val w = ((data[0].toInt() and 0xff) shl 8) or (data[1].toInt() and 0xff)
         val h = ((data[2].toInt() and 0xff) shl 8) or (data[3].toInt() and 0xff)
-        val bmp = android.graphics.BitmapFactory.decodeByteArray(data, 4, data.size - 4) ?: return
+        // Nobody is watching (stream stop raced with in-flight frames): don't spend CPU decoding.
+        val st = OrbitRepository.streamState.value
+        if (!st.requested && !st.active) return
+        // RGB_565 halves the memory per frame; screen content survives it fine.
+        val opts = android.graphics.BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.RGB_565 }
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(data, 4, data.size - 4, opts) ?: return
         OrbitRepository.liveFrame.value = LiveFrame(deviceId, bmp, w, h, ++seq)
         if (!OrbitRepository.streamState.value.active) OrbitRepository.streamState.update { it.copy(active = true, error = null) }
     }

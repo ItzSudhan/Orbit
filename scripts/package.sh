@@ -7,7 +7,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DIST="$ROOT/dist"
-VERSION="$(grep -m1 -E '^version *= *"' "$ROOT/Cargo.toml" | sed -E 's/.*"(.*)".*/\1/')"
+VERSION="${ORBIT_VERSION:-$(grep -m1 -E '^version *= *"' "$ROOT/Cargo.toml" | sed -E 's/.*"(.*)".*/\1/')}"
+export ORBIT_VERSION="$VERSION"
 mkdir -p "$DIST"
 
 build_mac() {

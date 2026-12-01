@@ -2,341 +2,407 @@ package dev.orbit.android.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.Bluetooth
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.WavingHand
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.rounded.Computer
-import androidx.compose.material.icons.rounded.DownloadForOffline
-import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.Laptop
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.QrCodeScanner
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.NorthEast
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.orbit.android.data.LinkKind
 import dev.orbit.android.data.OrbitRepository
-import dev.orbit.android.feature.ClipboardBridge
+import dev.orbit.android.feature.NotificationMirrorService
 import dev.orbit.android.ui.Actions
+import dev.orbit.android.ui.Feature
 import dev.orbit.android.ui.Features
-import dev.orbit.android.ui.components.BatteryRing
-import dev.orbit.android.ui.components.BottomBarHeight
-import dev.orbit.android.ui.components.EmptyState
-import dev.orbit.android.ui.components.FeatureTile
-import dev.orbit.android.ui.components.GlassCard
-import dev.orbit.android.ui.components.GradientButton
-import dev.orbit.android.ui.components.NowPlayingCard
-import dev.orbit.android.ui.components.OrbitScene
-import dev.orbit.android.ui.components.StatusDot
-import dev.orbit.android.ui.components.TransportChips
-import dev.orbit.android.ui.components.glass
-import dev.orbit.android.ui.components.linkIcon
-import dev.orbit.android.ui.components.sharedBoundsKey
+import dev.orbit.android.ui.components.Artwork
+import dev.orbit.android.ui.components.BandPill
+import dev.orbit.android.ui.components.BottomSpacer
+import dev.orbit.android.ui.components.CircleButton
+import dev.orbit.android.ui.components.GreetingHeader
+import dev.orbit.android.ui.components.HeroCard
+import dev.orbit.android.ui.components.IconCircle
+import dev.orbit.android.ui.components.IconTile
+import dev.orbit.android.ui.components.ListContainer
+import dev.orbit.android.ui.components.ListRow
+import dev.orbit.android.ui.components.LocalMutedColor
+import dev.orbit.android.ui.components.MiniBars
+import dev.orbit.android.ui.components.OrbitCard
+import dev.orbit.android.ui.components.ProgressRing
+import dev.orbit.android.ui.components.SearchField
+import dev.orbit.android.ui.components.SectionHeader
+import dev.orbit.android.ui.components.StatTile
+import dev.orbit.android.ui.components.StatusChip
+import dev.orbit.android.ui.components.Tone
+import dev.orbit.android.ui.components.deviceIcon
+import dev.orbit.android.ui.components.peerNoun
+import dev.orbit.android.ui.components.platformLabel
+import dev.orbit.android.ui.formatBytes
 import dev.orbit.android.ui.relativeTime
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitShapes
+import dev.orbit.android.ui.theme.OrbitType
 import dev.orbit.android.ui.theme.label
 import uniffi.orbit_core.DeviceInfo
-import uniffi.orbit_core.DeviceType
 import uniffi.orbit_core.TransferState
-import uniffi.orbit_core.Transport
-import java.util.Calendar
 
-fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..11 -> "Good morning 🌤️"
-    in 12..16 -> "Good afternoon ☀️"
-    in 17..21 -> "Good evening 🌙"
-    else -> "Good night ✨"
+private val Full = StaggeredGridItemSpan.FullLine
+
+fun linkIcon(kind: LinkKind?) = when (kind) {
+    LinkKind.WIFI -> Icons.Outlined.Wifi
+    LinkKind.BLUETOOTH -> Icons.Outlined.Bluetooth
+    LinkKind.RELAY -> Icons.Outlined.Cloud
+    LinkKind.TAILSCALE -> Icons.Outlined.Hub
+    null -> Icons.Outlined.Radar
 }
 
 @Composable
 fun HomeScreen(go: (String) -> Unit) {
     val devices by OrbitRepository.sortedDevices.collectAsStateWithLifecycle()
-    val activity by OrbitRepository.activity.collectAsStateWithLifecycle()
     val primary by OrbitRepository.primaryDevice.collectAsStateWithLifecycle()
-    val running by OrbitRepository.running.collectAsStateWithLifecycle()
-    val bleStatus by OrbitRepository.bleStatus.collectAsStateWithLifecycle()
-    val p = primary
-
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text(greeting().uppercase(), style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
-                Spacer(Modifier.height(4.dp))
-                val headline = when {
-                    !running -> "Warming up…"
-                    p?.connected == true -> "${shortName(p.name)} is in orbit"
-                    p != null -> "${shortName(p.name)} is out of range"
-                    else -> "Nothing in orbit yet"
-                }
-                AnimatedContent(headline, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "headline") {
-                    Text(it, style = MaterialTheme.typography.headlineMedium, color = OrbitColors.Ink, maxLines = 2)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            HeaderPill(Icons.Rounded.QrCodeScanner, "Pair", accent = true) { go("scan") }
-        }
-
-        OrbitScene(devices, activity, height = 330.dp, onDeviceTap = { d -> if (d.paired) go("device/${d.id}") else go("pair") })
-
-        TransportLegend(devices, bleStatus)
-
-        if (p != null) {
-            DeviceCard(p, go)
-        } else {
-            EmptyState(Icons.Rounded.Laptop, "Bring your Mac into orbit", "Open Orbit on your Mac, then scan its QR code or pick it from the nearby list.") {
-                Spacer(Modifier.height(4.dp))
-                GradientButton("Add a Mac", icon = Icons.Rounded.Add) { go("pair") }
-            }
-        }
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
-        Spacer(Modifier.height(BottomBarHeight + 28.dp))
-    }
-}
-
-private fun shortName(n: String) = n.removeSuffix("'s MacBook").let { if (n.length > 18 && n.contains("MacBook")) "MacBook" else n }
-
-@Composable
-private fun HeaderPill(icon: ImageVector, text: String, accent: Boolean = false, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .glass(CircleShape, elevation = 8.dp, tint = if (accent) OrbitColors.AccentSoft else Color.Transparent)
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, tint = OrbitColors.AccentDeep, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelLarge, color = OrbitColors.AccentDeep)
-    }
-}
-
-/** Status pill: which transports are live right now. */
-@Composable
-fun TransportLegend(devices: List<DeviceInfo>, bleStatus: String) {
-    val live = devices.filter { it.connected && it.paired }.flatMap { d -> d.transports.mapNotNull { OrbitRepository.linkKind(d, it) } }.toSet()
-    Row(
-        Modifier.fillMaxWidth().glass(CircleShape, elevation = 6.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        listOf(LinkKind.WIFI, LinkKind.BLUETOOTH, LinkKind.RELAY, LinkKind.TAILSCALE).forEach { k ->
-            val on = k in live
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(OrbitColors.link(k).copy(alpha = if (on) 1f else 0.3f)))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    if (k == LinkKind.TAILSCALE && on) "Tailscale up" else k.label(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (on) OrbitColors.Ink else OrbitColors.Sub,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                )
-            }
-        }
-        if (bleStatus != "Off") Text("BLE: ${bleStatus.lowercase()}", style = MaterialTheme.typography.labelMedium, color = OrbitColors.Sub)
-    }
-}
-
-@Composable
-fun DeviceCard(d: DeviceInfo, go: (String) -> Unit) {
-    val ctx = LocalContext.current
-    val media by OrbitRepository.macMedia.collectAsStateWithLifecycle()
+    val settings by OrbitRepository.settingsState.collectAsStateWithLifecycle()
+    val mirrored by NotificationMirrorService.mirrored.collectAsStateWithLifecycle()
     val transfers by OrbitRepository.transfers.collectAsStateWithLifecycle()
     val commands by OrbitRepository.commands.collectAsStateWithLifecycle()
+    val running by OrbitRepository.running.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
     var shareDialog by remember { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> Actions.sendUris(ctx, d, uris) }
+    val p = primary
+    val others = remember(devices, p?.id) { devices.filter { it.paired && it.id != p?.id } }
+    val activeTransfers = transfers.values.count { it.info.state == TransferState.IN_PROGRESS || it.info.state == TransferState.PENDING }
+    val onShare = { if (p != null) shareDialog = true else OrbitRepository.emit("No paired computer", true) }
+    val run: (Feature) -> Unit = { f -> runFeature(f.route, go, onShare) }
+    val showUpdate = rememberShowUpdateCard()
 
-    GlassCard(Modifier.fillMaxWidth().sharedBoundsKey("device-${d.id}"), padding = PaddingValues(18.dp)) {
-        // header
-        Row(Modifier.clickable { go("device/${d.id}") }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(58.dp).glass(CircleShape, elevation = 8.dp), contentAlignment = Alignment.Center) {
-                Icon(if (d.deviceType == DeviceType.DESKTOP) Icons.Rounded.Computer else Icons.Rounded.Laptop, null, tint = OrbitColors.Ink, modifier = Modifier.size(30.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(d.name, style = MaterialTheme.typography.titleLarge, color = OrbitColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusDot(d.connected, OrbitColors.Green)
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        if (d.connected) "Connected via ${OrbitRepository.linkKind(d)?.label() ?: "link"}" else "Offline · seen ${relativeTime(d.lastSeenMs?.toLong())}",
-                        style = MaterialTheme.typography.bodyMedium, color = OrbitColors.Ink.copy(alpha = 0.8f),
-                    )
-                }
-            }
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Adaptive(164.dp),
+        state = rememberLazyStaggeredGridState(),
+        modifier = Modifier.statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalItemSpacing = 12.dp,
+    ) {
+        item(key = "greeting", span = Full) {
+            GreetingHeader(
+                settings.deviceName, Icons.Rounded.PhoneAndroid, unread = mirrored > 0,
+                onBell = { go("notifications") }, onAvatar = { go("settings") },
+                caption = if (running) "Welcome back 👋" else "Warming up…",
+            )
         }
-        Spacer(Modifier.height(14.dp))
-        TransportChips(d)
-        Spacer(Modifier.height(14.dp))
-
-        // battery + stats
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFFF8F9FE)).padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BatteryRing(d.battery?.level?.toInt(), d.battery?.charging == true, size = 104.dp, stroke = 10.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat(Icons.Rounded.Schedule, "Last seen", if (d.connected) "now" else relativeTime(d.lastSeenMs?.toLong()))
-                Stat(Icons.Rounded.Layers, "Platform", "macOS" + (d.appVersion?.let { " • Orbit $it" } ?: ""))
-                Stat(Icons.Rounded.LocationOn, "Address", d.addresses.firstOrNull() ?: (OrbitRepository.bestTransport(d)?.name?.lowercase() ?: "—"))
-            }
+        item(key = "search", span = Full) {
+            SearchField(query, { query = it }, "Search actions, files, devices…", Modifier.padding(top = 6.dp))
         }
-        val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
-        info[d.id]?.let { si -> Spacer(Modifier.height(10.dp)); SysInfoRow(si) }
-
-        Spacer(Modifier.height(18.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Quick actions", style = MaterialTheme.typography.titleMedium, color = OrbitColors.Ink, modifier = Modifier.weight(1f))
-            Row(Modifier.clip(CircleShape).clickable { go("actions") }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("See all", style = MaterialTheme.typography.labelLarge, color = OrbitColors.Accent)
-                Spacer(Modifier.width(4.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = OrbitColors.Accent, modifier = Modifier.size(16.dp))
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        val active = transfers.values.count { it.info.state == TransferState.IN_PROGRESS || it.info.state == TransferState.PENDING }
-        Features.quick.chunked(3).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
-                row.forEach { f ->
-                    val badge = when (f) {
-                        Features.Files -> if (active > 0) "$active" else null
-                        Features.Commands -> commands[d.id]?.size?.takeIf { it > 0 }?.toString()
-                        else -> null
+        if (query.isNotBlank()) {
+            val q = query.trim()
+            val hits = Features.all.distinctBy { it.key }.filter { it.title.contains(q, true) || it.subtitle.contains(q, true) }
+            val devHits = devices.filter { it.name.contains(q, true) }
+            item(key = "results", span = Full) {
+                if (hits.isEmpty() && devHits.isEmpty()) {
+                    Text("Nothing matches \"$q\"", style = OrbitType.body, color = Orbit.colors.inkMuted, modifier = Modifier.padding(8.dp))
+                } else ListContainer {
+                    devHits.forEachIndexed { i, d ->
+                        ListRow(d.name, subtitle = if (d.paired) (if (d.connected) "Connected" else "Offline") else "Nearby · tap to pair", divider = i > 0,
+                            leading = { IconCircle(deviceIcon(d), filled = d.connected) },
+                            onClick = { if (d.paired) go("device/${d.id}") else go("pair") })
                     }
-                    FeatureTile(f, Modifier.weight(1f), badge) { runFeature(f.route, go) { shareDialog = true } }
+                    hits.forEachIndexed { i, f ->
+                        ListRow(f.title, subtitle = f.subtitle, divider = i > 0 || devHits.isNotEmpty(), leading = { IconCircle(f.icon) }, onClick = { run(f) },
+                            trailing = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, tint = Orbit.colors.inkMuted, modifier = Modifier.size(18.dp)) })
+                    }
                 }
             }
-        }
-
-        // drop zone
-        Column(
-            Modifier.fillMaxWidth().padding(top = 4.dp)
-                .drawBehind {
-                    drawRoundRect(
-                        OrbitColors.Faint, cornerRadius = CornerRadius(22.dp.toPx()),
-                        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10.dp.toPx(), 7.dp.toPx()))),
-                    )
+        } else {
+            if (showUpdate) item(key = "update", span = Full) { UpdateHomeCard() }
+            item(key = "features", span = Full) {
+                LazyRow(
+                    Modifier.bleed(20.dp).padding(top = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(Features.quick, key = { it.key }) { f ->
+                        val badge = when (f) {
+                            Features.Files -> activeTransfers
+                            Features.Commands -> p?.let { commands[it.id]?.size } ?: 0
+                            Features.Notifications -> mirrored
+                            else -> 0
+                        }
+                        IconTile(f.icon, f.title, { run(f) }, badge = badge.takeIf { it > 0 && f != Features.Commands })
+                    }
                 }
-                .clip(RoundedCornerShape(22.dp))
-                .clickable { picker.launch(arrayOf("*/*")) }
-                .padding(vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Icon(Icons.Rounded.DownloadForOffline, null, tint = OrbitColors.Sub, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.height(6.dp))
-            Text("Send files to ${shortName(d.name)}", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.Ink, fontWeight = FontWeight.Medium)
-            Text("or choose files…", style = MaterialTheme.typography.bodyMedium, color = OrbitColors.Accent)
+            }
+            item(key = "hero", span = Full) {
+                if (p != null) DeviceHero(p, go) else EmptyHero(go)
+            }
+            if (p != null) bento(p, go, activeTransfers)
+            if (others.isNotEmpty()) {
+                item(key = "others-h", span = Full) { SectionHeader("Other devices") }
+                others.forEach { d -> item(key = "dev-${d.id}") { OtherDeviceCard(d, go) } }
+            }
         }
-        Spacer(Modifier.height(14.dp))
-        NowPlayingCard(media[d.id], onOpen = { go("media") }) { a -> Actions.mediaAction(d, a) }
+        item(key = "bottom", span = Full) { Column { BottomSpacer(true) } }
     }
-
-    if (shareDialog) ShareLinkDialog(d) { shareDialog = false }
+    if (shareDialog) p?.let { ShareLinkDialog(it) { shareDialog = false } }
 }
 
 @Composable
-fun ShareLinkDialog(d: DeviceInfo, onDismiss: () -> Unit) {
+private fun DeviceHero(d: DeviceInfo, go: (String) -> Unit) {
     val ctx = LocalContext.current
-    val clip = remember { ClipboardBridge.read(ctx)?.takeIf { Actions.looksLikeUrl(it) } ?: "" }
-    var url by remember { mutableStateOf(clip) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        title = { Text("Open a link on ${shortName(d.name)}") },
-        text = { OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://…") }, colors = orbitFieldColors()) },
-        confirmButton = { TextButton({ onDismiss(); if (url.isNotBlank()) Actions.shareUrl(d, url) }) { Text("Open") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> Actions.sendUris(ctx, d, uris) }
+    val kind = OrbitRepository.linkKind(d)
+    val stat = buildList {
+        d.battery?.let { add("${it.level}%" + if (it.charging) " · charging" else "") }
+        add(platformLabel(d.platform))
+    }.joinToString(" · ")
+    HeroCard(
+        title = d.name,
+        chip = if (d.connected) kind?.label() ?: "Linked" else "Offline",
+        chipIcon = if (d.connected) linkIcon(kind) else null,
+        eyebrow = if (d.connected) "Connected via ${kind?.label() ?: "link"}" else "Last seen ${relativeTime(d.lastSeenMs?.toLong())}",
+        stat = stat,
+        glyph = deviceIcon(d),
+        onOpen = { go("device/${d.id}") },
+        bandLabel = "Quick actions",
+        band = {
+            BandPill("Ping", Icons.Outlined.WavingHand, { Actions.ping(d) }, Modifier.weight(1f))
+            BandPill("Find", Icons.Outlined.Radar, { go("find") }, Modifier.weight(1f))
+            BandPill("Send", Icons.Outlined.FileUpload, { picker.launch(arrayOf("*/*")) }, Modifier.weight(1f))
+            BandPill("Clip", Icons.Outlined.ContentPaste, { go("clipboard") }, Modifier.weight(1f))
+            BandPill("Lock", Icons.Outlined.Lock, { runFeature("lock", go) {} }, Modifier.weight(1f))
+        },
     )
 }
 
 @Composable
-fun SysInfoRow(si: dev.orbit.android.data.SysInfo) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        @Composable
-        fun cell(label: String, value: String, frac: Float?, color: Color, m: Modifier) {
-            Column(m.clip(RoundedCornerShape(18.dp)).background(Color(0xFFF8F9FE)).padding(12.dp)) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
-                Text(value, style = MaterialTheme.typography.titleSmall, color = OrbitColors.Ink, maxLines = 1)
-                if (frac != null) {
-                    Spacer(Modifier.height(6.dp))
-                    Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(color.copy(alpha = 0.15f))) {
-                        Box(Modifier.fillMaxWidth(frac.coerceIn(0f, 1f)).height(5.dp).clip(CircleShape).background(color))
-                    }
-                }
-            }
-        }
-        cell("CPU", si.cpuLoad?.let { "$it%" } ?: "—", si.cpuLoad?.div(100f), OrbitColors.Accent, Modifier.weight(1f))
-        val mem = if (si.memTotal != null && si.memUsed != null && si.memTotal > 0) si.memUsed.toFloat() / si.memTotal else null
-        cell("Memory", si.memUsed?.let { dev.orbit.android.ui.formatBytes(it) } ?: "—", mem, OrbitColors.Purple, Modifier.weight(1f))
-        val disk = if (si.diskTotal != null && si.diskFree != null && si.diskTotal > 0) 1f - si.diskFree.toFloat() / si.diskTotal else null
-        cell("Disk", si.diskFree?.let { dev.orbit.android.ui.formatBytes(it) } ?: "—", disk, OrbitColors.Teal, Modifier.weight(1f))
-        cell("Uptime", si.uptimeSec?.let { s -> if (s > 86400) "${s / 86400}d ${(s % 86400) / 3600}h" else "${s / 3600}h ${(s % 3600) / 60}m" } ?: "—", null, OrbitColors.Sub, Modifier.weight(1f))
+private fun EmptyHero(go: (String) -> Unit) {
+    HeroCard(
+        title = "Bring your computer into orbit",
+        chip = "Not paired",
+        eyebrow = "Mac or Windows PC",
+        stat = "Open Orbit on it, then scan its QR code",
+        glyph = Icons.Rounded.Computer,
+        onOpen = { go("pair") },
+        band = {
+            BandPill("Scan QR", Icons.Outlined.QrCodeScanner, { go("scan") }, Modifier.weight(1f))
+            BandPill("Discover", Icons.Outlined.Explore, { go("pair") }, Modifier.weight(1f))
+        },
+    )
+}
+
+private fun androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope.bento(d: DeviceInfo, go: (String) -> Unit, activeTransfers: Int) {
+    item(key = "battery") { BatteryTile(d) }
+    item(key = "nowplaying") { NowPlayingTile(d, go) }
+    item(key = "transfers") { TransfersTile(go) }
+    item(key = "notifications") { NotificationsTile(go) }
+    item(key = "screen") {
+        StatTile(Icons.Outlined.Cast, "Screen", caption = "Watch & control your ${peerNoun(d)}", onClick = { go("screen") },
+            trailing = { StatusChip("Live", dotColor = Orbit.colors.danger) })
+    }
+    item(key = "clipboard") { ClipboardTile(go) }
+    item(key = "network") { NetworkTile(d) }
+    item(key = "system") { SystemTile(d) }
+}
+
+@Composable
+private fun BatteryTile(d: DeviceInfo) {
+    val history by OrbitRepository.batteryHistory.collectAsStateWithLifecycle()
+    val c = Orbit.colors
+    val levels = history[d.id].orEmpty()
+    val n = 18
+    val bars = remember(levels) { List((n - levels.size).coerceAtLeast(0)) { -1f } + levels.takeLast(n).map { it / 100f } }
+    val b = d.battery
+    StatTile(
+        if (b?.charging == true) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd, "Battery",
+        value = b?.let { "${it.level}%" } ?: "—",
+        caption = when { b == null -> "Not reported"; b.charging -> "Charging"; else -> "On battery" },
+    ) {
+        MiniBars(bars.map { if (it < 0) 0.18f else it }, color = { i, _ ->
+            val v = bars[i]
+            when { v < 0 -> c.chartGrey; v < 0.2f -> c.chartRed; i % 4 == 3 -> c.chartGrey; else -> c.primary }
+        })
     }
 }
 
 @Composable
-private fun Stat(icon: ImageVector, label: String, value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = OrbitColors.Sub, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(10.dp))
-        Column {
-            Text(label, style = MaterialTheme.typography.bodySmall, color = OrbitColors.Sub)
-            Text(value, style = MaterialTheme.typography.bodyMedium, color = OrbitColors.Ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun NowPlayingTile(d: DeviceInfo, go: (String) -> Unit) {
+    val media by OrbitRepository.macMedia.collectAsStateWithLifecycle()
+    val m = media[d.id]
+    val c = Orbit.colors
+    OrbitCard(tone = Tone.Primary, padding = PaddingValues(16.dp), onClick = { go("media") }) {
+        Row(verticalAlignment = Alignment.Top) {
+            Artwork(m?.artworkB64, 48.dp, 16.dp)
+            Spacer(Modifier.weight(1f))
+            CircleButton(Icons.Rounded.NorthEast, "Open media", { go("media") }, size = 48.dp, container = Color.White, tint = Color(0xFF16171C))
         }
+        Spacer(Modifier.height(16.dp))
+        Text("Now playing", style = OrbitType.label, color = LocalMutedColor.current)
+        Text(m?.title?.ifEmpty { null } ?: "Nothing playing", style = OrbitType.title2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(m?.artist?.ifEmpty { null } ?: m?.source?.ifEmpty { null } ?: d.name, style = OrbitType.caption, color = LocalMutedColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            CircleButton(Icons.Rounded.SkipPrevious, "Previous", { Actions.mediaAction(d, "previous") }, size = 38.dp, container = c.primaryInk.copy(alpha = 0.2f), tint = c.primaryInk)
+            CircleButton(if (m?.playing == true) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play/pause", { Actions.mediaAction(d, "playpause") }, size = 44.dp, container = Color.White, tint = Color(0xFF16171C))
+            CircleButton(Icons.Rounded.SkipNext, "Next", { Actions.mediaAction(d, "next") }, size = 38.dp, container = c.primaryInk.copy(alpha = 0.2f), tint = c.primaryInk)
+        }
+    }
+}
+
+@Composable
+private fun TransfersTile(go: (String) -> Unit) {
+    val transfers by OrbitRepository.transfers.collectAsStateWithLifecycle()
+    val active = transfers.values.filter { it.info.state == TransferState.IN_PROGRESS || it.info.state == TransferState.PENDING }
+    val total = transfers.size
+    val done = transfers.values.count { it.info.state == TransferState.COMPLETED }
+    val frac = if (active.isNotEmpty()) {
+        val size = active.sumOf { it.info.size.toDouble() }.coerceAtLeast(1.0)
+        (active.sumOf { it.info.bytesTransferred.toDouble() } / size).toFloat()
+    } else if (total > 0) done.toFloat() / total else 0f
+    StatTile(Icons.Outlined.SwapVert, "Transfers", caption = if (active.isNotEmpty()) "${active.size} in flight" else if (total > 0) "All done" else "Nothing yet", onClick = { go("files") }) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            ProgressRing(frac, size = 76.dp) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(if (active.isNotEmpty()) "${(frac * 100).toInt()}" else "$done", style = OrbitType.title2)
+                    Text(if (active.isNotEmpty()) "%" else "/$total", style = OrbitType.caption, color = Orbit.colors.inkMuted, modifier = Modifier.padding(bottom = 3.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationsTile(go: (String) -> Unit) {
+    val mirrored by NotificationMirrorService.mirrored.collectAsStateWithLifecycle()
+    val connected by NotificationMirrorService.connected.collectAsStateWithLifecycle()
+    StatTile(
+        Icons.Outlined.NotificationsNone, "Notifications", badge = mirrored,
+        caption = if (!connected) "Access needed" else if (mirrored > 0) "$mirrored mirrored now" else "Mirroring on",
+        onClick = { go("notifications") },
+    )
+}
+
+@Composable
+private fun ClipboardTile(go: (String) -> Unit) {
+    val history by OrbitRepository.clipHistory.collectAsStateWithLifecycle()
+    val last = history.firstOrNull()
+    StatTile(Icons.Outlined.ContentPaste, "Clipboard", value = last?.let { relativeTime(it.time) }, onClick = { go("clipboard") }) {
+        Text(
+            last?.text ?: "Copy on one device, paste on the other.",
+            style = OrbitType.body, color = if (last == null) Orbit.colors.inkMuted else Orbit.colors.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().background(Orbit.colors.surfaceSunken, androidx.compose.foundation.shape.RoundedCornerShape(OrbitShapes.md)).padding(12.dp),
+        )
+    }
+}
+
+@Composable
+private fun NetworkTile(d: DeviceInfo) {
+    val c = Orbit.colors
+    val kind = OrbitRepository.linkKind(d)
+    val strength = if (!d.connected) 0 else when (kind) { LinkKind.WIFI -> 5; LinkKind.TAILSCALE -> 4; LinkKind.BLUETOOTH -> 3; LinkKind.RELAY -> 2; null -> 1 }
+    StatTile(linkIcon(kind), "Network", value = if (d.connected) kind?.label() ?: "Linked" else "Offline", caption = d.addresses.firstOrNull() ?: "No address yet") {
+        Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            repeat(5) { i ->
+                Box(Modifier.weight(1f).height((12 + i * 8).dp).background(if (i < strength) c.primary else c.surfaceSunken, CircleShape))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemTile(d: DeviceInfo) {
+    val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
+    val si = info[d.id]
+    val c = Orbit.colors
+    val cpu = si?.cpuLoad?.div(100f)
+    val mem = if (si?.memTotal != null && si.memUsed != null && si.memTotal > 0) si.memUsed.toFloat() / si.memTotal else null
+    val disk = if (si?.diskTotal != null && si.diskFree != null && si.diskTotal > 0) 1f - si.diskFree.toFloat() / si.diskTotal else null
+    StatTile(
+        Icons.Outlined.Memory, "System", value = si?.cpuLoad?.let { "$it%" } ?: "—",
+        caption = si?.let { listOfNotNull(it.memUsed?.let { m -> "Mem ${formatBytes(m)}" }, it.uptimeSec?.let { u -> "up ${uptimeText(u)}" }).joinToString(" · ").ifEmpty { "${it.os} ${it.osVersion}" } }
+            ?: "Waiting for system info",
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("CPU" to cpu, "Memory" to mem, "Disk" to disk).forEach { (label, f) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = OrbitType.caption, color = c.inkMuted, modifier = Modifier.width(52.dp))
+                    Box(Modifier.weight(1f).height(6.dp).background(c.surfaceSunken, CircleShape)) {
+                        if (f != null) Box(Modifier.fillMaxWidth(f.coerceIn(0.02f, 1f)).height(6.dp).background(if (f > 0.85f) c.chartRed else c.primary, CircleShape))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OtherDeviceCard(d: DeviceInfo, go: (String) -> Unit) {
+    val c = Orbit.colors
+    OrbitCard(radius = OrbitShapes.lg, padding = PaddingValues(16.dp), onClick = { go("device/${d.id}") }) {
+        Row(verticalAlignment = Alignment.Top) {
+            StatusChip(if (d.connected) "Online" else "Offline", dotColor = if (d.connected) c.success else c.inkFaint)
+            Spacer(Modifier.weight(1f))
+            CircleButton(Icons.Rounded.NorthEast, "Open", { go("device/${d.id}") }, size = 44.dp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(platformLabel(d.platform), style = OrbitType.caption, color = c.inkMuted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(d.name, style = OrbitType.title2, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(deviceIcon(d), null, tint = c.primarySoft, modifier = Modifier.size(40.dp))
+        }
+        d.battery?.let { Text("${it.level}%${if (it.charging) " · charging" else ""}", style = OrbitType.caption, color = c.inkMuted) }
     }
 }
 

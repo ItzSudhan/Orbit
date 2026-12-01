@@ -4,24 +4,26 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.background
-import dev.orbit.android.ui.theme.OrbitColors
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,27 +35,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
 import dev.orbit.android.data.OrbitRepository
 import dev.orbit.android.feature.ClipboardBridge
+import dev.orbit.android.feature.NotificationMirrorService
 import dev.orbit.android.service.OrbitService
-import dev.orbit.android.ui.components.AuroraBackground
+import dev.orbit.android.ui.components.BottomNav
 import dev.orbit.android.ui.components.LocalAnimationsEnabled
-import dev.orbit.android.ui.components.LocalHaze
-import dev.orbit.android.ui.components.LocalNavScope
-import dev.orbit.android.ui.components.LocalSharedScope
+import dev.orbit.android.ui.components.LocalMutedColor
 import dev.orbit.android.ui.components.OrbitSnackbar
 import dev.orbit.android.ui.components.PairingOverlay
+import dev.orbit.android.ui.components.bottomItems
 import dev.orbit.android.ui.components.rememberResumed
+import dev.orbit.android.ui.screens.ActionsScreen
 import dev.orbit.android.ui.screens.ClipboardScreen
 import dev.orbit.android.ui.screens.CommandsScreen
 import dev.orbit.android.ui.screens.DeviceScreen
@@ -63,24 +67,18 @@ import dev.orbit.android.ui.screens.HomeScreen
 import dev.orbit.android.ui.screens.MediaScreen
 import dev.orbit.android.ui.screens.NotificationsScreen
 import dev.orbit.android.ui.screens.OnboardingScreen
+import dev.orbit.android.ui.screens.PadMode
 import dev.orbit.android.ui.screens.PairScreen
+import dev.orbit.android.ui.screens.PowerScreen
 import dev.orbit.android.ui.screens.QrScanScreen
+import dev.orbit.android.ui.screens.RemoteFilesScreen
+import dev.orbit.android.ui.screens.RemoteScreenScreen
 import dev.orbit.android.ui.screens.SettingsScreen
 import dev.orbit.android.ui.screens.TouchpadScreen
-import dev.orbit.android.ui.screens.PadMode
-import dev.orbit.android.ui.screens.MacScreenScreen
-import dev.orbit.android.ui.screens.MacFilesScreen
-import dev.orbit.android.ui.screens.PowerScreen
-import dev.orbit.android.ui.screens.ActionsScreen
-import dev.orbit.android.ui.components.FloatingBottomBar
-import dev.orbit.android.ui.components.bottomItems
-import dev.orbit.android.feature.NotificationMirrorService
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.activity.SystemBarStyle
+import dev.orbit.android.ui.theme.Orbit
 import dev.orbit.android.ui.theme.OrbitTheme
+import dev.orbit.android.ui.screens.UpdateSheetHost
+import dev.orbit.android.update.Updater
 
 class MainActivity : ComponentActivity() {
     private val pendingRoute = mutableStateOf<String?>(null)
@@ -89,13 +87,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
         OrbitRepository.init(this)
         if (OrbitRepository.cfg.onboardingDone) OrbitService.start(this)
-        pendingRoute.value = intent?.getStringExtra(EXTRA_ROUTE)
+        pendingRoute.value = routeFrom(intent)
         setContent {
             val settings by OrbitRepository.settingsState.collectAsStateWithLifecycle()
             OrbitTheme(dynamic = settings.dynamicColor) {
@@ -106,7 +104,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        pendingRoute.value = intent.getStringExtra(EXTRA_ROUTE)
+        pendingRoute.value = routeFrom(intent)
+    }
+
+    /** "update" (from the update notification) opens the update sheet instead of a screen. */
+    private fun routeFrom(intent: Intent?): String? {
+        val r = intent?.getStringExtra(EXTRA_ROUTE)
+        if (r == "update") { Updater.openSheet(); return null }
+        return r
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Updater.onForeground()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Updater.onResume(this)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -132,84 +147,82 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OrbitRoot(start: String, deepLink: String?, consumed: () -> Unit) {
     val nav = rememberNavController()
-    val haze = remember { HazeState() }
     val resumed = rememberResumed()
     val snackbar = remember { SnackbarHostState() }
+    val c = Orbit.colors
     LaunchedEffect(Unit) {
         OrbitRepository.events.collect { e -> snackbar.showSnackbar(e.message, withDismissAction = false, duration = SnackbarDuration.Short) }
     }
     LaunchedEffect(deepLink) {
-        if (deepLink != null) { runCatching { nav.navigate(deepLink) { launchSingleTop = true } }; consumed() }
+        if (deepLink != null) { runCatching { nav.navigate(legacyRoute(deepLink)) { launchSingleTop = true } }; consumed() }
     }
-    CompositionLocalProvider(LocalAnimationsEnabled provides resumed, LocalHaze provides haze) {
-        Box(Modifier.fillMaxSize()) {
-            AuroraBackground(Modifier.fillMaxSize().hazeSource(haze))
+    CompositionLocalProvider(LocalAnimationsEnabled provides resumed, LocalContentColor provides c.ink, LocalMutedColor provides c.inkMuted) {
+        Box(Modifier.fillMaxSize().background(c.canvas)) {
             OrbitNav(nav, start)
-            // Soft scrim so scrolled content fades under the transparent status bar.
-            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(OrbitColors.Bg, OrbitColors.Bg.copy(alpha = 0.85f)))))
+            // Canvas-colored scrim so content scrolls softly under the transparent status bar.
+            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Brush.verticalGradient(listOf(c.canvas, c.canvas.copy(alpha = 0.7f)))))
             val entry by nav.currentBackStackEntryAsState()
             val route = entry?.destination?.route
             val mirrored by NotificationMirrorService.mirrored.collectAsStateWithLifecycle()
             AnimatedVisibility(
-                route in bottomItems.map { it.route }, Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                route in topLevelRoutes, Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 380f)) { it } + fadeIn(),
+                exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(150)),
             ) {
-                FloatingBottomBar(route, mapOf("notifications" to mirrored)) { r ->
-                    if (r != route) nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
+                BottomNav(route, mapOf("notifications" to mirrored)) { r ->
+                    nav.navigate(r) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true }
                 }
             }
             PairingOverlay()
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 96.dp)) { OrbitSnackbar(it) }
+            UpdateSheetHost()
+            SnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = if (route in topLevelRoutes) 92.dp else 16.dp),
+            ) { OrbitSnackbar(it) }
         }
     }
 }
 
+private val topLevelRoutes = bottomItems.map { it.route }.toSet()
+
+/** Old notification deep links used Mac-specific route names. */
+private fun legacyRoute(r: String) = when (r) { "macscreen" -> "screen"; "macfiles" -> "remotefiles"; else -> r }
+
 @Composable
 private fun OrbitNav(nav: NavHostController, start: String) {
-    val back: () -> Unit = { if (!nav.popBackStack()) Unit }
+    val back: () -> Unit = { nav.popBackStack() }
     val go: (String) -> Unit = { r -> nav.navigate(r) { launchSingleTop = true } }
-    SharedTransitionLayout {
-        CompositionLocalProvider(LocalSharedScope provides this) {
-            NavHost(
-                nav, startDestination = start,
-                enterTransition = { fadeIn(tween(260)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320)) },
-                exitTransition = { fadeOut(tween(200)) + scaleOut(targetScale = 1.02f, animationSpec = tween(260)) },
-                popEnterTransition = { fadeIn(tween(260)) + scaleIn(initialScale = 1.02f, animationSpec = tween(300)) },
-                popExitTransition = { fadeOut(tween(200)) + scaleOut(targetScale = 0.94f, animationSpec = tween(260)) },
-            ) {
-                fun screen(route: String, content: @Composable () -> Unit) = composable(route) {
-                    CompositionLocalProvider(LocalNavScope provides this) { content() }
-                }
-                screen("onboarding") {
-                    OnboardingScreen(onDone = {
-                        nav.navigate("home") { popUpTo("onboarding") { inclusive = true } }
-                    })
-                }
-                screen("home") { HomeScreen(go) }
-                screen("pair") { PairScreen(back, go) }
-                screen("scan") { QrScanScreen(back) }
-                composable("device/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-                    CompositionLocalProvider(LocalNavScope provides this) {
-                        DeviceScreen(entry.arguments?.getString("id").orEmpty(), back, go)
-                    }
-                }
-                screen("clipboard") { ClipboardScreen(back) }
-                screen("files") { FilesScreen(back, go) }
-                screen("touchpad") { TouchpadScreen(back) }
-                screen("keyboard") { TouchpadScreen(back, PadMode.KEYBOARD) }
-                screen("presentation") { TouchpadScreen(back, PadMode.SLIDES) }
-                screen("macscreen") { MacScreenScreen(back) }
-                screen("macfiles") { MacFilesScreen(back) }
-                screen("power") { PowerScreen(back) }
-                screen("actions") { ActionsScreen(back, go) }
-                screen("media") { MediaScreen(back) }
-                screen("commands") { CommandsScreen(back) }
-                screen("find") { FindScreen(back) }
-                screen("notifications") { NotificationsScreen(back) }
-                screen("settings") { SettingsScreen(back) }
-            }
+    val enterSpring = spring<IntOffset>(dampingRatio = 0.8f, stiffness = 380f)
+    NavHost(
+        nav, startDestination = start,
+        enterTransition = { fadeIn(tween(220)) + slideInVertically(enterSpring) { (it * 0.015f).toInt().coerceAtMost(36) } },
+        exitTransition = { fadeOut(tween(160)) },
+        popEnterTransition = { fadeIn(tween(220)) },
+        popExitTransition = { fadeOut(tween(160)) + slideOutVertically(tween(200)) { (it * 0.015f).toInt().coerceAtMost(36) } },
+    ) {
+        composable("onboarding") {
+            OnboardingScreen(onDone = { nav.navigate("home") { popUpTo("onboarding") { inclusive = true } } })
         }
+        composable("home") { HomeScreen(go) }
+        composable("pair") { PairScreen(back, go) }
+        composable("scan") { QrScanScreen(back) }
+        composable("device/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            DeviceScreen(entry.arguments?.getString("id").orEmpty(), back, go)
+        }
+        composable("clipboard") { ClipboardScreen(back) }
+        composable("files") { FilesScreen(go) }
+        composable("touchpad") { TouchpadScreen(back) }
+        composable("keyboard") { TouchpadScreen(back, PadMode.KEYBOARD) }
+        composable("presentation") { TouchpadScreen(back, PadMode.SLIDES) }
+        composable("screen") { RemoteScreenScreen(back) }
+        composable("remotefiles") { RemoteFilesScreen(back) }
+        composable("power") { PowerScreen(back) }
+        composable("actions") { ActionsScreen(back, go) }
+        composable("media") { MediaScreen() }
+        composable("commands") { CommandsScreen(back) }
+        composable("find") { FindScreen(back) }
+        composable("notifications") { NotificationsScreen() }
+        composable("settings") { SettingsScreen() }
     }
 }
 

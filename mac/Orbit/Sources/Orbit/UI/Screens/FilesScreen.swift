@@ -9,74 +9,80 @@ struct FilesScreen: View {
 
     var body: some View {
         let f = model.files
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .bottom) {
-                SectionHeader(title: "Files", subtitle: model.primaryDevice.map { "Browsing \($0.name)" } ?? "Pair your phone to browse its storage")
-                Spacer()
-                if let d = model.primaryDevice, d.connected {
-                    Picker("", selection: $grid) {
-                        Image(systemName: "square.grid.2x2").tag(true)
-                        Image(systemName: "list.bullet").tag(false)
-                    }
-                    .pickerStyle(.segmented).frame(width: 90)
-                    Button { f.refresh(d.id) } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(OrbitButtonStyle())
-                    Button { f.pickAndUpload(d.id) } label: { Label("Upload", systemImage: "arrow.up.doc") }
-                        .buttonStyle(OrbitButtonStyle(prominent: true))
-                        .disabled(f.path.isEmpty)
-                }
-            }
+        ScreenScaffold(title: "Files", subtitle: model.primaryDevice.map { "Browsing \($0.name)" } ?? "Pair your phone to browse its storage") {
             if let d = model.primaryDevice, d.connected {
-                breadcrumb(d.id)
-                ZStack {
-                    content(d.id)
-                    if dropTargeted {
-                        RoundedRectangle(cornerRadius: 26, style: .continuous)
-                            .strokeBorder(Theme.periwinkle, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-                            .background(RoundedRectangle(cornerRadius: 26).fill(Theme.periwinkle.opacity(0.06)))
-                            .overlay(Label(f.path.isEmpty ? "Open a folder to upload" : "Upload to \((f.path as NSString).lastPathComponent)", systemImage: "arrow.up.doc.fill")
-                                .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.periwinkle))
-                            .allowsHitTesting(false)
+                CircleButton(icon: "arrow.clockwise", help: "Refresh") { f.refresh(d.id) }
+                Button { f.pickAndUpload(d.id) } label: { Label("Upload", systemImage: "arrow.up.doc") }
+                    .buttonStyle(.pill(.primary))
+                    .disabled(f.path.isEmpty)
+            }
+        } content: {
+            if let d = model.primaryDevice, d.connected {
+                VStack(spacing: 14) {
+                    breadcrumb(d.id)
+                    ZStack(alignment: .bottom) {
+                        content(d.id)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .card(.surface)
+                        if dropTargeted {
+                            DropHighlight(text: f.path.isEmpty ? "Open a folder to upload" : "Upload to \((f.path as NSString).lastPathComponent)")
+                        }
+                        FloatingSwitch(left: "square.grid.2x2", right: "list.bullet", isLeft: $grid)
+                            .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
+                            .padding(.bottom, 18)
                     }
+                    .dropDestination(for: URL.self) { urls, _ in f.upload(d.id, urls: urls); return true } isTargeted: { dropTargeted = $0 }
                 }
-                .frame(maxHeight: .infinity)
-                .glass(26)
-                .dropDestination(for: URL.self) { urls, _ in f.upload(d.id, urls: urls); return true } isTargeted: { dropTargeted = $0 }
                 .onAppear { if f.entries.isEmpty && !f.loading { f.open(d.id, path: "", push: false) } }
             } else {
                 EmptyState(icon: "folder", title: "Phone not connected", text: "Connect your phone to browse its photos, downloads and documents, and to upload files into any folder.")
+                    .card(.surface)
             }
         }
-        .padding(.horizontal, 30).padding(.top, 10).padding(.bottom, 22)
     }
 
     private func breadcrumb(_ dev: String) -> some View {
         let f = model.files
         let comps = f.path.split(separator: "/").map(String.init)
-        return HStack(spacing: 6) {
-            Button { f.back(dev) } label: { Image(systemName: "chevron.left") }
-                .buttonStyle(OrbitButtonStyle()).disabled(f.history.isEmpty)
-            Button("Phone") { f.open(dev, path: "") }.buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.periwinkle)
-            ForEach(Array(comps.enumerated()), id: \.offset) { i, c in
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.fg.opacity(0.3))
-                Button(c) { f.open(dev, path: "/" + comps[0...i].joined(separator: "/")) }
-                    .buttonStyle(.plain).font(.system(size: 13, weight: i == comps.count - 1 ? .bold : .medium))
-                    .foregroundStyle(i == comps.count - 1 ? Color.fg : Theme.periwinkle)
+        return HStack(spacing: 8) {
+            CircleButton(icon: "arrow.left", size: 44, help: "Back") { f.back(dev) }.disabled(f.history.isEmpty)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    crumb("Phone", icon: "iphone.gen3", last: comps.isEmpty) { f.open(dev, path: "") }
+                    ForEach(Array(comps.enumerated()), id: \.offset) { i, c in
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.inkFaint)
+                        crumb(c, last: i == comps.count - 1) { f.open(dev, path: "/" + comps[0...i].joined(separator: "/")) }
+                    }
+                }
             }
             Spacer()
             if f.loading { ProgressView().controlSize(.small) }
-            Text("\(f.entries.count) items").font(.system(size: 11)).foregroundStyle(Color.fg.opacity(0.45))
+            StatusChip(text: "\(f.entries.count) items", kind: .raised)
         }
+    }
+
+    private func crumb(_ t: String, icon: String? = nil, last: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let icon { Image(systemName: icon).font(.system(size: 12)) }
+                Text(t).font(.orbit(.label))
+            }
+            .foregroundStyle(last ? Theme.primaryInk : Theme.ink)
+            .padding(.horizontal, 14).frame(height: 36)
+            .background(Capsule().fill(last ? Theme.primary : Theme.surfaceRaised))
+        }
+        .buttonStyle(PressableStyle())
     }
 
     @ViewBuilder private func content(_ dev: String) -> some View {
         let f = model.files
         if let e = f.error {
-            EmptyState(icon: "exclamationmark.folder", title: "Can't open this folder", text: e)
+            EmptyState(icon: "exclamationmark.triangle", title: "Can't open this folder", text: e)
         } else if f.entries.isEmpty && !f.loading {
             EmptyState(icon: "folder", title: "Empty folder", text: f.path.isEmpty ? "The phone didn't report any storage roots." : "Drop files here to upload them.")
         } else if grid {
             ScrollView(showsIndicators: false) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 16)], spacing: 18) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 14)], spacing: 16) {
                     ForEach(f.entries) { e in
                         FileTile(entry: e, thumb: f.thumbnails[e.path], selected: selection == e.path, downloaded: f.downloads[e.path] != nil)
                             .onAppear { f.wantThumbnail(dev, e) }
@@ -85,30 +91,37 @@ struct FilesScreen: View {
                             .contextMenu { menu(dev, e) }
                     }
                 }
-                .padding(20)
+                .padding(20).padding(.bottom, 70)
             }
         } else {
-            List(f.entries, selection: $selection) { e in
-                HStack(spacing: 12) {
-                    Group {
-                        if let t = f.thumbnails[e.path] { Image(nsImage: t).resizable().aspectRatio(contentMode: .fill) }
-                        else { Image(systemName: e.symbol).foregroundStyle(e.dir ? Theme.periwinkle : Color.fg.opacity(0.55)) }
+            ScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(f.entries) { e in
+                        ListRow(title: e.name, subtitle: e.dir ? "Folder" : "\(Fmt.bytes(e.size)) · \(e.modified?.formatted(date: .abbreviated, time: .shortened) ?? "")") {
+                            Group {
+                                if let t = f.thumbnails[e.path] {
+                                    Image(nsImage: t).resizable().aspectRatio(contentMode: .fill).frame(width: 42, height: 42).clipShape(Circle())
+                                } else {
+                                    IconCircle(icon: e.symbol, size: 42, fill: e.dir ? Theme.primary.opacity(0.14) : Theme.surfaceSunken, tint: e.dir ? Theme.primary : Theme.ink)
+                                }
+                            }
+                        } trailing: {
+                            if f.downloads[e.path] != nil { StatusChip(text: "Downloaded", icon: "checkmark", kind: .success, compact: true) }
+                            if !e.dir {
+                                CircleButton(icon: "arrow.down", size: 34, kind: .sunken, help: "Download") { f.download(dev, e) }
+                            } else {
+                                Image(systemName: "chevron.right").foregroundStyle(Theme.inkFaint)
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: Theme.rMD).fill(selection == e.path ? Theme.primary.opacity(0.1) : .clear).padding(.horizontal, 6))
+                        .onAppear { f.wantThumbnail(dev, e) }
+                        .onTapGesture(count: 2) { activate(dev, e) }
+                        .simultaneousGesture(TapGesture().onEnded { selection = e.path })
+                        .contextMenu { menu(dev, e) }
                     }
-                    .frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 5))
-                    Text(e.name).foregroundStyle(Color.fg).lineLimit(1)
-                    Spacer()
-                    if f.downloads[e.path] != nil { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.mint) }
-                    Text(e.dir ? "—" : Fmt.bytes(e.size)).foregroundStyle(Color.fg.opacity(0.5)).frame(width: 80, alignment: .trailing)
-                    Text(e.modified?.formatted(date: .abbreviated, time: .shortened) ?? "").foregroundStyle(Color.fg.opacity(0.5)).frame(width: 150, alignment: .trailing)
                 }
-                .font(.system(size: 12))
-                .tag(e.path)
-                .onAppear { f.wantThumbnail(dev, e) }
-                .contextMenu { menu(dev, e) }
-                .onTapGesture(count: 2) { activate(dev, e) }
+                .padding(.vertical, 8).padding(.bottom, 70)
             }
-            .scrollContentBackground(.hidden)
-            .padding(8)
         }
     }
 
@@ -143,36 +156,34 @@ struct FileTile: View {
     @State private var hover = false
 
     var body: some View {
-        VStack(spacing: 8) {
-            ZStack(alignment: .bottomTrailing) {
+        VStack(spacing: 10) {
+            ZStack(alignment: .topTrailing) {
                 Group {
                     if let thumb {
                         Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fill)
-                            .frame(width: 104, height: 104).clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .frame(width: 108, height: 108).clipShape(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous))
                     } else {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(entry.dir ? Theme.periwinkle.opacity(0.12) : Color.inset)
-                            Image(systemName: entry.symbol).font(.system(size: 36, weight: .light))
-                                .foregroundStyle(entry.dir ? Theme.periwinkle : Color.fg.opacity(0.5))
+                            RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(entry.dir ? Theme.primary.opacity(0.12) : Theme.surfaceSunken)
+                            Image(systemName: entry.symbol).font(.system(size: 34, weight: .light))
+                                .foregroundStyle(entry.dir ? Theme.primary : Theme.inkMuted)
                         }
-                        .frame(width: 104, height: 104)
+                        .frame(width: 108, height: 108)
                     }
                 }
-                .shadow(color: Color.cardShadow, radius: hover ? 12 : 6, y: 4)
                 if downloaded {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.white, Theme.mint).offset(x: 4, y: 4)
+                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 22, height: 22).background(Circle().fill(Theme.success)).offset(x: 6, y: -6)
                 }
             }
             VStack(spacing: 1) {
-                Text(entry.name).font(.system(size: 12, weight: .medium)).foregroundStyle(Color.fg).lineLimit(2).multilineTextAlignment(.center)
-                if !entry.dir { Text(Fmt.bytes(entry.size)).font(.system(size: 10)).foregroundStyle(Color.fg.opacity(0.45)) }
+                Text(entry.name).type(.label).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
+                if !entry.dir { Text(Fmt.bytes(entry.size)).type(.small).foregroundStyle(Theme.inkMuted) }
             }
             .frame(width: 124)
         }
-        .padding(6)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(selected ? Theme.periwinkle.opacity(0.12) : (hover ? Color.fg.opacity(0.04) : .clear)))
-        .scaleEffect(hover ? 1.03 : 1)
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: hover)
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: Theme.rMD + 4, style: .continuous).fill(selected ? Theme.primary.opacity(0.12) : (hover ? Theme.surfaceSunken.opacity(0.6) : .clear)))
         .onHover { hover = $0 }
         .help(entry.dir ? "Double-click to open" : "Double-click to download")
     }

@@ -73,6 +73,8 @@ class BleLinkManager(private val ctx: Context) {
         OrbitRepository.bleStatus.value = s
     }
 
+    private var idleRounds = 0
+
     private suspend fun loop() {
         while (scope.isActive) {
             val a = adapter
@@ -81,16 +83,22 @@ class BleLinkManager(private val ctx: Context) {
                 !hasPerms() -> { status("Needs Nearby devices permission"); delay(10_000); continue }
                 !a.isEnabled -> { status("Bluetooth is off"); delay(10_000); continue }
             }
-            val linked = OrbitRepository.devices.value.values.any { it.paired && Transport.BLUETOOTH in it.transports }
-            if (linked || links.isNotEmpty()) { status("Linked over Bluetooth"); delay(15_000); continue }
+            val devs = OrbitRepository.devices.value.values
+            val linked = devs.any { it.paired && Transport.BLUETOOTH in it.transports }
+            if (linked || links.isNotEmpty()) { status("Linked over Bluetooth"); idleRounds = 0; delay(30_000); continue }
+            // BLE is the fallback link: don't scan while every paired device is reachable another way.
+            val paired = devs.filter { it.paired }
+            if (paired.isNotEmpty() && paired.all { it.connected }) { status("Standing by (linked over Wi-Fi/relay)"); delay(30_000); continue }
             status("Scanning")
-            val found = scan(8_000)
+            val found = scan(12_000)
             for (dev in found) {
                 if (!scope.isActive) break
                 runCatching { connect(dev) }.onFailure { Log.w(TAG, "ble connect ${dev.address} failed: ${it.message}") }
             }
-            if (links.isEmpty()) status(if (found.isEmpty()) "No Mac nearby" else "Couldn't open L2CAP channel")
-            delay(if (links.isEmpty()) 30_000 else 5_000)
+            if (links.isEmpty()) status(if (found.isEmpty()) "No computer nearby" else "Couldn't open L2CAP channel")
+            // Back off while nothing is found: 30 s, 60 s, ... up to 5 min between low-power scans.
+            if (links.isEmpty()) idleRounds++ else idleRounds = 0
+            delay(if (links.isEmpty()) (30_000L * idleRounds).coerceAtMost(300_000L) else 5_000L)
         }
     }
 
@@ -105,7 +113,7 @@ class BleLinkManager(private val ctx: Context) {
             override fun onScanFailed(errorCode: Int) { Log.w(TAG, "ble scan failed $errorCode") }
         }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
-        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build()
         try {
             scanner.startScan(listOf(filter), settings, cb)
             delay(ms)

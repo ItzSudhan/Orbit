@@ -31,7 +31,7 @@ internal object RemoteNotify {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "Remote control", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Requests from your Mac that need you (screen sharing consent, camera)"
+                description = "Requests from your computer that need you (screen sharing consent, camera)"
             })
         }
     }

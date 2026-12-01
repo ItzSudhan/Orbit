@@ -18,7 +18,10 @@ import android.os.Environment
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleService
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import dev.orbit.android.BuildConfig
 import dev.orbit.android.data.ClipDirection
@@ -35,7 +38,10 @@ import dev.orbit.android.feature.remote.RemoteHandlers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import uniffi.orbit_core.DeviceInfo
@@ -47,8 +53,12 @@ import uniffi.orbit_core.orbitCoreVersion
 import java.io.File
 
 /**
- * Foreground service owning the OrbitNode. Holds the multicast lock, follows connectivity,
- * reports battery and bridges the clipboard. Started on app open and on boot.
+ * Foreground service owning the OrbitNode. Follows connectivity, reports battery and bridges
+ * the clipboard. Started on app open and on boot.
+ *
+ * The WiFi multicast lock (needed to receive mDNS) costs battery, so it is held only while the
+ * app UI is in the foreground, or for [DISCOVERY_WINDOW_MS] after service start / a network
+ * change while no paired device is connected. Connected peers keep their TCP link without it.
  */
 class OrbitService : LifecycleService() {
     private val repo = OrbitRepository
@@ -59,6 +69,14 @@ class OrbitService : LifecycleService() {
     private var ble: BleLinkManager? = null
     private var applied: OrbitSettings? = null
     private var netDebounce: Job? = null
+    private var discoveryWindow: Job? = null
+    /** True during the post-start / post-network-change discovery window. */
+    private val discovering = MutableStateFlow(false)
+    private val appForeground = MutableStateFlow(false)
+    private val processObserver = object : DefaultLifecycleObserver {
+        override fun onStart(owner: LifecycleOwner) { appForeground.value = true }
+        override fun onStop(owner: LifecycleOwner) { appForeground.value = false }
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
@@ -144,7 +162,8 @@ class OrbitService : LifecycleService() {
             repo.running.value = false
             return
         }
-        acquireMulticast()
+        observeMulticast()
+        openDiscoveryWindow()
         registerNetwork()
         ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         getSystemService(ClipboardManager::class.java)?.addPrimaryClipChangedListener(clipListener)
@@ -187,7 +206,7 @@ class OrbitService : LifecycleService() {
         if (node == null) startNode()
         if (applied?.bleEnabled == true && ble == null) updateBle(true)
         when (intent?.action) {
-            ACTION_NETWORK_CHANGED -> node?.networkChanged()
+            ACTION_NETWORK_CHANGED -> { node?.networkChanged(); if (node != null) openDiscoveryWindow() }
             ACTION_BLE_RESTART -> { ble?.stop(); ble = null; updateBle(repo.cfg.bleEnabled) }
         }
         return START_STICKY
@@ -214,12 +233,36 @@ class OrbitService : LifecycleService() {
         repo.call("Battery", quiet = true) { it.sendBattery(b.first.toUByte(), b.second) }
     }
 
-    private fun acquireMulticast() {
-        val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
-        multicastLock = wifi.createMulticastLock("orbit-discovery").apply {
-            setReferenceCounted(false)
-            acquire()
+    private fun observeMulticast() {
+        ProcessLifecycleOwner.get().lifecycle.addObserver(processObserver)
+        val anyConnected = repo.devices.map { m -> m.values.any { it.paired && it.connected } }
+        lifecycleScope.launch {
+            combine(appForeground, discovering, anyConnected) { fg, disc, conn -> fg || (disc && !conn) }
+                .distinctUntilChanged()
+                .collect { setMulticast(it) }
         }
+    }
+
+    /** Hold the multicast lock for a while so a fresh network / fresh start can find peers. */
+    private fun openDiscoveryWindow() {
+        discoveryWindow?.cancel()
+        discovering.value = true
+        discoveryWindow = lifecycleScope.launch {
+            delay(DISCOVERY_WINDOW_MS)
+            discovering.value = false
+        }
+    }
+
+    private fun setMulticast(hold: Boolean) {
+        if (hold) {
+            val lock = multicastLock ?: applicationContext.getSystemService(WifiManager::class.java)
+                ?.createMulticastLock("orbit-discovery")?.apply { setReferenceCounted(false) }
+                ?.also { multicastLock = it } ?: return
+            if (!lock.isHeld) runCatching { lock.acquire() }
+        } else {
+            multicastLock?.let { if (it.isHeld) runCatching { it.release() } }
+        }
+        Log.i(TAG, "multicast lock ${if (hold) "held" else "released"}")
     }
 
     private fun registerNetwork() {
@@ -244,6 +287,7 @@ class OrbitService : LifecycleService() {
             delay(400)
             val n = node ?: return@launch
             Log.i(TAG, "network changed -> networkChanged()")
+            openDiscoveryWindow()
             runCatching { n.networkChanged() }
             repo.localAddresses.value = runCatching { n.localAddresses() }.getOrDefault(emptyList())
         }
@@ -257,6 +301,8 @@ class OrbitService : LifecycleService() {
         runCatching { unregisterReceiver(batteryReceiver) }
         getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipListener)
         netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(it) } }
+        ProcessLifecycleOwner.get().lifecycle.removeObserver(processObserver)
+        discoveryWindow?.cancel()
         multicastLock?.let { if (it.isHeld) it.release() }
         repo.node = null
         repo.running.value = false
@@ -269,6 +315,7 @@ class OrbitService : LifecycleService() {
         val CAPABILITIES = listOf("clipboard", "notifications", "battery", "ping", "findmyphone", "share", "files", "media", "input", "commands", "telephony", "power", "sysinfo")
         const val ACTION_NETWORK_CHANGED = "dev.orbit.android.NETWORK_CHANGED"
         const val ACTION_BLE_RESTART = "dev.orbit.android.BLE_RESTART"
+        const val DISCOVERY_WINDOW_MS = 2 * 60_000L
 
         fun start(context: Context, action: String? = null) {
             val i = Intent(context, OrbitService::class.java).setAction(action)

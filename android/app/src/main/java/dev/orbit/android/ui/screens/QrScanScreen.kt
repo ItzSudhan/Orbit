@@ -1,5 +1,15 @@
 package dev.orbit.android.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import dev.orbit.android.ui.components.CircleButton
+import dev.orbit.android.ui.components.EmptyState
+import dev.orbit.android.ui.components.PrimaryButton
+import dev.orbit.android.ui.components.rememberAnimTime
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitShapes
+import dev.orbit.android.ui.theme.OrbitType
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.util.Log
@@ -22,7 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,11 +69,6 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import dev.orbit.android.data.TAG
-import dev.orbit.android.ui.components.EmptyState
-import dev.orbit.android.ui.components.GradientButton
-import dev.orbit.android.ui.components.glass
-import dev.orbit.android.ui.components.rememberAnimTime
-import dev.orbit.android.ui.theme.OrbitColors
 import java.util.concurrent.Executors
 
 /** CameraX + ML Kit (bundled model) QR scanner for `orbit://pair?d=…`. */
@@ -86,25 +91,26 @@ fun QrScanScreen(back: () -> Unit) {
                 }
             }
             ScanFrame()
-            Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(28.dp).glass(MaterialThemeShape()).padding(18.dp)) {
-                Text("Point at the QR code in Orbit on your Mac", color = OrbitColors.Ink, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                Text("Works across networks through the relay", color = OrbitColors.Sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(20.dp)
+                    .background(Orbit.colors.surfaceRaised, RoundedCornerShape(OrbitShapes.lg)).padding(18.dp),
+            ) {
+                Text("Point at the QR code in Orbit on your Mac or PC", color = Orbit.colors.ink, style = OrbitType.headline, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Works across networks through the relay", color = Orbit.colors.inkMuted, style = OrbitType.caption, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         } else {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                EmptyState(Icons.Rounded.CameraAlt, "Camera access", "Orbit needs the camera to scan your Mac's pairing code. Nothing is recorded.") {
-                    GradientButton("Allow camera") { launcher.launch(Manifest.permission.CAMERA) }
+                EmptyState(Icons.Outlined.CameraAlt, "Camera access", "Orbit needs the camera to scan your computer's pairing code. Nothing is recorded.") {
+                    PrimaryButton("Allow camera", { launcher.launch(Manifest.permission.CAMERA) })
                 }
             }
         }
-        IconButton(onClick = back, modifier = Modifier.statusBarsPadding().padding(12.dp).glass(CircleShape, elevation = 6.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = OrbitColors.Ink)
+        Box(Modifier.statusBarsPadding().padding(16.dp)) {
+            CircleButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", back, size = 50.dp)
         }
     }
 }
 
-@Composable
-private fun MaterialThemeShape() = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
 
 @Composable
 private fun CameraPreview(onCode: (String) -> Unit) {
@@ -144,10 +150,11 @@ private fun CameraPreview(onCode: (String) -> Unit) {
 @Composable
 private fun ScanFrame() {
     val time = rememberAnimTime()
+    val accent = Orbit.colors.primarySoft
     Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
         val s = size.minDimension * 0.68f
         val tl = Offset((size.width - s) / 2, (size.height - s) / 2.3f)
-        drawRect(Color(0x991B1E3C))
+        drawRect(Color(0x9912141C))
         drawRoundRect(Color.Transparent, tl, Size(s, s), CornerRadius(36.dp.toPx()), blendMode = BlendMode.Clear)
         val len = s * 0.18f
         val w = 5.dp.toPx()
@@ -160,7 +167,7 @@ private fun ScanFrame() {
         }
         val f = (kotlin.math.sin(time.value * 2f) * 0.5f + 0.5f)
         val y = tl.y + s * (0.08f + 0.84f * f)
-        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, OrbitColors.Accent, Color.Transparent), tl.x, tl.x + s), Offset(tl.x + 16f, y), Offset(tl.x + s - 16f, y), 3.dp.toPx())
+        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, accent, Color.Transparent), tl.x, tl.x + s), Offset(tl.x + 16f, y), Offset(tl.x + s - 16f, y), 3.dp.toPx())
         drawRoundRect(Color.White.copy(alpha = 0.25f), tl, Size(s, s), CornerRadius(36.dp.toPx()), style = Stroke(1.dp.toPx()))
     }
 }

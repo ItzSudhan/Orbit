@@ -83,14 +83,21 @@ final class PhoneController {
         model?.send(deviceId, "screen.stream.stop", [:])
         streaming = false
         fps = 0
+        releaseFrame()
     }
 
     func streamState(deviceId: String, body: [String: Any]) {
         let active = body.bool("active") ?? false
         streaming = active
         streamError = body.str("error")
-        if !active { fps = 0 }
+        if !active { fps = 0; releaseFrame() }
         if let e = streamError { model?.toast("exclamationmark.triangle.fill", "Phone screen unavailable", e, .warning) }
+    }
+
+    /// Drop the last decoded frame (a full-resolution bitmap) as soon as nobody is watching.
+    func releaseFrame() {
+        frame = nil
+        frameTimes.removeAll()
     }
 
     // MARK: Remote input (mac → phone)

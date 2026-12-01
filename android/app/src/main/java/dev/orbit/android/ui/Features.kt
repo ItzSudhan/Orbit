@@ -1,59 +1,63 @@
 package dev.orbit.android.ui
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
-import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.Place
-import androidx.compose.material.icons.rounded.RocketLaunch
-import androidx.compose.material.icons.rounded.Send
-import androidx.compose.material.icons.rounded.SettingsInputAntenna
-import androidx.compose.material.icons.rounded.TouchApp
-import androidx.compose.material.icons.rounded.Screenshot
-import androidx.compose.material.icons.rounded.DesktopMac
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Slideshow
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.SwapVert
-import dev.orbit.android.ui.components.Feature
-import dev.orbit.android.ui.theme.OrbitColors
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.FileUpload
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.RocketLaunch
+import androidx.compose.material.icons.outlined.Screenshot
+import androidx.compose.material.icons.outlined.Slideshow
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.WavingHand
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.vector.ImageVector
 
+@Immutable
+data class Feature(val key: String, val route: String, val title: String, val subtitle: String, val icon: ImageVector)
+
+/** Every capability the app exposes. Routes are nav destinations or one-tap actions (see runFeature). */
 object Features {
-    val Ping = Feature("ping", "Ping", "Say hi", Icons.Rounded.SettingsInputAntenna, listOf(OrbitColors.Blue))
-    val Find = Feature("find", "Find", "Ring your Mac", Icons.Rounded.Place, listOf(OrbitColors.Pink))
-    val Clipboard = Feature("clipboard", "Clipboard", "Copy here, paste there", Icons.Rounded.Assignment, listOf(OrbitColors.Purple))
-    val Files = Feature("files", "Send files", "Transfers & downloads", Icons.Rounded.Send, listOf(OrbitColors.Green))
-    val Share = Feature("share", "Share link", "Open a URL on the Mac", Icons.Rounded.Link, listOf(OrbitColors.Orange))
-    val Media = Feature("media", "Media", "Control what's playing", Icons.Rounded.PlayCircle, listOf(OrbitColors.Blue))
-    val Touchpad = Feature("touchpad", "Touchpad", "Mouse, keyboard, slides", Icons.Rounded.TouchApp, listOf(OrbitColors.Accent))
-    val Commands = Feature("commands", "Commands", "Run Mac shortcuts", Icons.Rounded.RocketLaunch, listOf(OrbitColors.Teal))
-    val Notifications = Feature("notifications", "Notifications", "Mirror to your Mac", Icons.Rounded.Notifications, listOf(OrbitColors.Amber))
-    val Transfers = Feature("files", "Transfers", "Files in flight", Icons.Rounded.Send, listOf(OrbitColors.Green))
+    val Ping = Feature("ping", "ping", "Ping", "Say hi to your computer", Icons.Outlined.WavingHand)
+    val Find = Feature("find", "find", "Find", "Ring your computer", Icons.Outlined.Radar)
+    val Clipboard = Feature("clipboard", "clipboard", "Clipboard", "Copy here, paste there", Icons.Outlined.ContentPaste)
+    val Files = Feature("send", "files", "Send files", "Transfers & downloads", Icons.Outlined.FileUpload)
+    val Share = Feature("share", "share", "Share link", "Open a URL on your computer", Icons.Outlined.Link)
+    val Media = Feature("media", "media", "Media", "Control what's playing", Icons.Outlined.PlayCircle)
+    val Touchpad = Feature("touchpad", "touchpad", "Remote", "Touchpad, mouse & clicks", Icons.Outlined.TouchApp)
+    val Commands = Feature("commands", "commands", "Commands", "Run shortcuts on your computer", Icons.Outlined.RocketLaunch)
+    val Notifications = Feature("notifications", "notifications", "Notifications", "Mirror phone notifications", Icons.Outlined.NotificationsNone)
+    val Screen = Feature("screen", "screen", "Screen", "Watch & control live", Icons.Outlined.Cast)
+    val Screenshot = Feature("screenshot", "screenshot", "Screenshot", "Grab your computer's screen", Icons.Outlined.Screenshot)
+    val RemoteFiles = Feature("remotefiles", "remotefiles", "Browse", "Browse & download its files", Icons.Outlined.FolderOpen)
+    val Power = Feature("power", "power", "Power", "Sleep, lock, restart", Icons.Outlined.PowerSettingsNew)
+    val Keyboard = Feature("keyboard", "keyboard", "Keyboard", "Type on your computer", Icons.Outlined.Keyboard)
+    val Presentation = Feature("presentation", "presentation", "Slides", "Presentation remote", Icons.Outlined.Slideshow)
+    val Volume = Feature("volume", "media", "Volume", "Volume & media keys", Icons.AutoMirrored.Outlined.VolumeUp)
+    val Transfers = Feature("transfers", "files", "Transfers", "Progress & history", Icons.Outlined.SwapVert)
 
-    val MacScreen = Feature("macscreen", "Mac screen", "Watch & control live", Icons.Rounded.DesktopMac, listOf(OrbitColors.AccentDeep))
-    val Screenshot = Feature("screenshot", "Screenshot", "Grab the Mac's screen", Icons.Rounded.Screenshot, listOf(OrbitColors.Purple))
-    val MacFiles = Feature("macfiles", "Mac files", "Browse & download", Icons.Rounded.FolderOpen, listOf(OrbitColors.Orange))
-    val Power = Feature("power", "Power", "Sleep, lock, restart", Icons.Rounded.PowerSettingsNew, listOf(OrbitColors.Red))
-    val Keyboard = Feature("keyboard", "Keyboard", "Type on the Mac", Icons.Rounded.Keyboard, listOf(OrbitColors.Blue))
-    val Presentation = Feature("presentation", "Slides", "Presentation remote", Icons.Rounded.Slideshow, listOf(OrbitColors.Pink))
-    val Volume = Feature("media", "Volume", "Mac volume & media", Icons.Rounded.VolumeUp, listOf(OrbitColors.Teal))
-    val TransfersF = Feature("files", "Transfers", "Progress & history", Icons.Rounded.SwapVert, listOf(OrbitColors.Green))
+    /** Home shortcut row: the main features. */
+    val quick = listOf(Files, Clipboard, Touchpad, Screen, Media, Commands, RemoteFiles, Power, Keyboard, Presentation, Find, Notifications)
 
-    /** Home grid: the most used actions. */
-    val quick = listOf(Ping, Find, Clipboard, Files, Share, Media, MacScreen, Screenshot, Touchpad)
-
-    /** "See all" sheet, grouped. */
+    /** "All actions", grouped. */
     val groups = listOf(
         "Share" to listOf(Files, Share, Clipboard),
-        "View & control" to listOf(MacScreen, Screenshot, Touchpad, Keyboard, Presentation),
+        "View & control" to listOf(Screen, Screenshot, Touchpad, Keyboard, Presentation),
         "Media & volume" to listOf(Media, Volume),
-        "Files" to listOf(MacFiles, TransfersF),
+        "Files" to listOf(RemoteFiles, Transfers),
         "Commands" to listOf(Commands),
         "Power" to listOf(Power),
         "Find" to listOf(Find, Ping),
         "Phone" to listOf(Notifications),
     )
+
+    val all = groups.flatMap { it.second }
 }

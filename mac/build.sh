@@ -4,6 +4,7 @@
 #   mac/build.sh              release build → mac/build/Orbit.app (ad-hoc signed)
 #   mac/build.sh --debug      debug build
 #   mac/build.sh --core       force rebuilding the Rust core bindings first
+#   ORBIT_VERSION=1.2.3 mac/build.sh  override CFBundleShortVersionString (default: Cargo.toml workspace version)
 #   ORBIT_UNIVERSAL=1 mac/build.sh   universal arm64+x86_64 app (the core is always built universal
 #                                    unless ORBIT_ARM64_ONLY=1)
 #
@@ -18,7 +19,9 @@ OUT="$MAC/build"
 APP="$OUT/Orbit.app"
 CONFIG=release
 FORCE_CORE=0
-VERSION="1.0.0"
+# App version: $ORBIT_VERSION if set, else the workspace version in Cargo.toml (same as scripts/package.sh).
+VERSION="${ORBIT_VERSION:-$(grep -m1 -E '^version *= *"' "$ROOT/Cargo.toml" | sed -E 's/.*"(.*)".*/\1/')}"
+[[ -n "$VERSION" ]] || { echo "couldn't read version from $ROOT/Cargo.toml" >&2; exit 1; }
 BUILD_NUM="$(date +%Y%m%d%H%M)"
 
 for arg in "$@"; do
@@ -57,10 +60,11 @@ BIN_DIR="$(swift build -c "$CONFIG" --package-path "$PKG" ${ARCH_ARGS[@]+"${ARCH
 # 3. Icon (cached)
 ICON_DIR="$OUT/.icon"
 ICNS="$ICON_DIR/AppIcon.icns"
-if [[ ! -f "$ICNS" || "$PKG/Support/make-icon.swift" -nt "$ICNS" ]]; then
-  echo "==> rendering app icon"
+ICON_SRC="$ROOT/design/icon/mac-1024.png"
+if [[ ! -f "$ICNS" || "$ICON_SRC" -nt "$ICNS" ]]; then
+  echo "==> building app icon"
   rm -rf "$ICON_DIR" && mkdir -p "$ICON_DIR/AppIcon.iconset"
-  swift "$PKG/Support/make-icon.swift" "$ICON_DIR/icon_1024.png" >/dev/null
+  cp "$ICON_SRC" "$ICON_DIR/icon_1024.png"
   for s in 16 32 128 256 512; do
     sips -z $s $s "$ICON_DIR/icon_1024.png" --out "$ICON_DIR/AppIcon.iconset/icon_${s}x${s}.png" >/dev/null
     d=$((s * 2))
@@ -70,12 +74,18 @@ if [[ ! -f "$ICNS" || "$PKG/Support/make-icon.swift" -nt "$ICNS" ]]; then
 fi
 
 # 4. Bundle
-echo "==> assembling $APP"
+echo "==> assembling $APP (version $VERSION)"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Orbit" "$APP/Contents/MacOS/Orbit"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUM/" "$PKG/Support/Info.plist" > "$APP/Contents/Info.plist"
 cp "$ICNS" "$APP/Contents/Resources/AppIcon.icns"
+# Full-bleed icon tile, used for the in-app brand mark.
+sips -z 512 512 "$ROOT/design/icon/tile-1024.png" --out "$APP/Contents/Resources/OrbitTile.png" >/dev/null
+cp "$ROOT/design/icon/glyph-44.png" "$APP/Contents/Resources/MenuBarGlyph.png"
+# Outfit (OFL) — registered at launch from Contents/Resources.
+cp "$ROOT"/design/fonts/Outfit-*.ttf "$APP/Contents/Resources/"
+cp "$ROOT/design/fonts/OFL.txt" "$APP/Contents/Resources/Outfit-OFL.txt"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 

@@ -46,7 +46,7 @@ class FindPhoneActivity : ComponentActivity() {
                 val ringing by OrbitRepository.ringing.collectAsStateWithLifecycle()
                 LaunchedEffect(ringing) { if (!ringing) finish() }
                 val time = rememberAnimTime(true)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFF6B9A), Color(0xFFEF4565)))), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF6E8FE6), Color(0xFF5B7FDB)))), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         for (k in 0 until 4) {
                             val p = ((time.value / 1.6f) + k / 4f) % 1f
@@ -54,13 +54,13 @@ class FindPhoneActivity : ComponentActivity() {
                         }
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text("Found me!", color = Color.White, style = MaterialTheme.typography.displaySmall)
-                        Text("Your Mac is looking for this phone", color = Color.White.copy(alpha = 0.85f))
+                        Text("Found me!", color = Color.White, style = dev.orbit.android.ui.theme.OrbitType.display)
+                        Text("Your computer is looking for this phone", color = Color.White.copy(alpha = 0.85f))
                         Spacer(Modifier.height(48.dp))
                         Box(
                             Modifier.size(180.dp).clip(CircleShape).background(Color.White).clickable { Ringer.stop(this@FindPhoneActivity); finish() },
                             contentAlignment = Alignment.Center,
-                        ) { Text("STOP", color = Color(0xFFEF4565), fontSize = 36.sp, style = MaterialTheme.typography.headlineLarge) }
+                        ) { Text("STOP", color = Color(0xFF16171C), fontSize = 36.sp, style = MaterialTheme.typography.headlineLarge) }
                     }
                 }
             }

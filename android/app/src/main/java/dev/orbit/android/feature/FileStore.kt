@@ -44,7 +44,7 @@ object FileStore {
                 if (androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
                     runCatching {
                         ctx.startActivity(Intent(ctx, dev.orbit.android.ui.ImageViewerActivity::class.java)
-                            .setData(final).putExtra("title", if (t.purpose == "photo") "Photo" else "Mac screenshot")
+                            .setData(final).putExtra("title", if (t.purpose == "photo") "Photo" else "Screenshot")
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
                     }
                 }

@@ -63,6 +63,13 @@ final class AppSettings {
     var allowScreenSharing: Bool { didSet { d.set(allowScreenSharing, forKey: "allowScreenSharing") } }
     /// "light" (default, the reference look), "dark" (aurora) or "system".
     var appearance: String { didSet { d.set(appearance, forKey: "appearance") } }
+    /// Check GitHub Releases for a newer Orbit ~15 s after launch and every 12 h.
+    var autoCheckUpdates: Bool { didSet { d.set(autoCheckUpdates, forKey: "autoCheckUpdates") } }
+    /// Updater bookkeeping: last successful check, the version we already notified about, and
+    /// the version whose Home banner was dismissed.
+    var updateLastChecked: Date? { didSet { d.set(updateLastChecked, forKey: "updateLastChecked") } }
+    var updateNotifiedVersion: String { didSet { d.set(updateNotifiedVersion, forKey: "updateNotifiedVersion") } }
+    var updateDismissedVersion: String { didSet { d.set(updateDismissedVersion, forKey: "updateDismissedVersion") } }
     var commands: [UserCommand] {
         didSet { d.set(try? JSONEncoder().encode(commands), forKey: "commands") }
     }
@@ -82,6 +89,7 @@ final class AppSettings {
             "allowPowerControl": true,
             "pauseMediaOnCall": true,
             "allowScreenSharing": true,
+            "autoCheckUpdates": true,
         ])
         let defaultName = Host.current().localizedName ?? "Mac"
         deviceName = d.string(forKey: "deviceName").flatMap { $0.isEmpty ? nil : $0 } ?? defaultName
@@ -104,6 +112,10 @@ final class AppSettings {
         allowPowerControl = d.bool(forKey: "allowPowerControl")
         pauseMediaOnCall = d.bool(forKey: "pauseMediaOnCall")
         allowScreenSharing = d.bool(forKey: "allowScreenSharing")
+        autoCheckUpdates = d.bool(forKey: "autoCheckUpdates")
+        updateLastChecked = d.object(forKey: "updateLastChecked") as? Date
+        updateNotifiedVersion = d.string(forKey: "updateNotifiedVersion") ?? ""
+        updateDismissedVersion = d.string(forKey: "updateDismissedVersion") ?? ""
         if let data = d.data(forKey: "commands"), let cmds = try? JSONDecoder().decode([UserCommand].self, from: data) {
             commands = cmds
         } else {

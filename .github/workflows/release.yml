@@ -1,0 +1,132 @@
+name: Release
+
+# Builds Orbit for macOS, Android and Windows and publishes a GitHub Release.
+# Push a tag like v0.2.0 to release, or run manually (creates/updates the tag's release).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build DMG
+        env:
+          ORBIT_UNIVERSAL: "1"
+        run: ORBIT_VERSION="${TAG#v}" scripts/package.sh --mac-only
+      - run: mv dist/Orbit-*.dmg "dist/Orbit-${TAG#v}-macOS.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*.dmg
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Install NDK and cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.1.12297006" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --locked
+      - name: Release keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/orbit.jks"
+            {
+              echo "ORBIT_KEYSTORE_PATH=$RUNNER_TEMP/orbit.jks"
+              echo "ORBIT_KEYSTORE_PASSWORD=$KS_PW"
+              echo "ORBIT_KEY_ALIAS=orbit"
+              echo "ORBIT_KEY_PASSWORD=$KS_PW"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: Build APK
+        run: ORBIT_VERSION="${TAG#v}" scripts/package.sh --android-only
+      - run: mv dist/Orbit-*.apk "dist/Orbit-${TAG#v}-Android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  windows:
+    runs-on: windows-2022 # ships WiX 3.x, which jpackage on JDK 17 needs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Ensure WiX 3
+        shell: pwsh
+        run: |
+          if (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            choco install wixtoolset --version 3.14.1 -y
+            echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" >> $env:GITHUB_PATH
+          }
+      - name: Build orbit-core + bindings
+        shell: bash
+        run: scripts/build-desktop.sh
+      - name: Build MSI
+        shell: bash
+        working-directory: desktop
+        run: ORBIT_VERSION="${TAG#v}" ./gradlew --no-daemon packageReleaseMsi
+      - shell: bash
+        run: mkdir -p dist && cp desktop/build/compose/binaries/main-release/msi/Orbit-*.msi "dist/Orbit-${TAG#v}-Windows.msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.msi
+
+  release:
+    needs: [mac, android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la out
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --title "Orbit $TAG" --generate-notes --target "$GITHUB_SHA"
+          fi

@@ -1,22 +1,39 @@
 package dev.orbit.android.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BatteryStd
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WavingHand
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Update
-import androidx.compose.material.icons.rounded.WavingHand
-import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,88 +43,155 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.orbit.android.data.OrbitRepository
-import dev.orbit.android.ui.components.BatteryRing
-import dev.orbit.android.ui.components.GlassButton
-import dev.orbit.android.ui.components.GlassCard
-import dev.orbit.android.ui.components.GradientButton
-import dev.orbit.android.ui.components.OrbitScreen
-import dev.orbit.android.ui.components.SectionLabel
-import dev.orbit.android.ui.components.SettingRow
-import dev.orbit.android.ui.components.TransportChips
-import dev.orbit.android.ui.components.sharedBoundsKey
+import dev.orbit.android.ui.Actions
+import dev.orbit.android.ui.Features
+import dev.orbit.android.ui.components.BottomSpacer
+import dev.orbit.android.ui.components.CircleButton
+import dev.orbit.android.ui.components.EmptyState
+import dev.orbit.android.ui.components.IconCircle
+import dev.orbit.android.ui.components.ListContainer
+import dev.orbit.android.ui.components.ListRow
+import dev.orbit.android.ui.components.OrbitCard
+import dev.orbit.android.ui.components.PrimaryButton
+import dev.orbit.android.ui.components.ProgressRing
+import dev.orbit.android.ui.components.SectionHeader
+import dev.orbit.android.ui.components.StatTile
+import dev.orbit.android.ui.components.StatusChip
+import dev.orbit.android.ui.components.Tone
+import dev.orbit.android.ui.components.TopBar
+import dev.orbit.android.ui.components.deviceIcon
+import dev.orbit.android.ui.components.platformLabel
+import dev.orbit.android.ui.formatBytes
 import dev.orbit.android.ui.relativeTime
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitType
+import dev.orbit.android.ui.theme.label
+
+private val Full = StaggeredGridItemSpan.FullLine
 
 @Composable
 fun DeviceScreen(id: String, back: () -> Unit, go: (String) -> Unit) {
     val devices by OrbitRepository.devices.collectAsStateWithLifecycle()
-    val selected by OrbitRepository.selectedDeviceId.collectAsStateWithLifecycle()
     val primary by OrbitRepository.primaryDevice.collectAsStateWithLifecycle()
+    val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
     val d = devices[id]
+    val c = Orbit.colors
     var confirmUnpair by remember { mutableStateOf(false) }
-    OrbitScreen(d?.name ?: "Device", back, subtitle = d?.let { "${it.platform.name.lowercase().replace("macos", "macOS")} · ${it.deviceType.name.lowercase()}" }) {
-        if (d == null) { Text("This device is gone.", color = OrbitColors.TextLo); return@OrbitScreen }
-        GlassCard(Modifier.fillMaxWidth().sharedBoundsKey("device-${d.id}")) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                BatteryRing(d.battery?.level?.toInt(), d.battery?.charging == true, size = 150.dp, stroke = 12.dp)
-                Text(if (d.connected) "Connected" else "Offline", style = MaterialTheme.typography.titleMedium, color = if (d.connected) OrbitColors.Lime else OrbitColors.TextLo)
-                TransportChips(d)
-            }
+    var share by remember { mutableStateOf(false) }
+    val isPrimary = primary?.id == id
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar("Device card", back, action = if (d?.paired == true) ({
+            CircleButton(if (isPrimary) Icons.Rounded.Star else Icons.Outlined.StarOutline, if (isPrimary) "Primary device" else "Make primary",
+                { OrbitRepository.selectedDeviceId.value = id; OrbitRepository.emit("${d.name} is now the primary device") }, size = 50.dp,
+                tint = if (isPrimary) c.primary else c.ink)
+        }) else null)
+        if (d == null) {
+            Box(Modifier.padding(20.dp)) { EmptyState(Icons.Outlined.LinkOff, "This device is gone", "It's no longer known to Orbit.") }
+            return@Column
         }
-        if (d.identityMismatch) {
-            GlassCard(Modifier.fillMaxWidth(), tint = OrbitColors.Red.copy(alpha = 0.15f)) {
-                SettingRow("Identity mismatch", "A link presented a different key than the paired one and was closed. Unpair and pair again only if you trust this device.", Icons.Rounded.Warning)
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (d.paired) {
-                GradientButton("Ping", Modifier.weight(1f), Icons.Rounded.WavingHand, enabled = d.connected) {
-                    if (OrbitRepository.call("Ping") { it.sendPing(d.id, "Hello from ${OrbitRepository.cfg.deviceName}") } != null) {
-                        OrbitRepository.touch(d.id); OrbitRepository.emit("Pinged ${d.name}")
+        val si = info[d.id]
+        LazyVerticalStaggeredGrid(
+            StaggeredGridCells.Adaptive(150.dp),
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalItemSpacing = 12.dp,
+        ) {
+            item(key = "identity", span = Full) {
+                OrbitCard(padding = PaddingValues(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(58.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(deviceIcon(d), null, tint = c.primaryInk, modifier = Modifier.size(28.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(d.name, style = OrbitType.title2, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${platformLabel(d.platform)} · ${d.deviceType.name.lowercase()}" + (d.appVersion?.let { " · Orbit $it" } ?: ""), style = OrbitType.caption, color = c.inkMuted)
+                        }
+                        StatusChip(if (d.connected) "Online" else if (d.paired) "Offline" else "Nearby", dotColor = if (d.connected) c.success else c.inkFaint)
                     }
                 }
-                val isPrimary = primary?.id == d.id
-                GlassButton(if (isPrimary) "Primary" else "Make primary", Modifier.weight(1f), Icons.Rounded.Star, tint = if (isPrimary) OrbitColors.Amber else OrbitColors.Ink) {
-                    OrbitRepository.selectedDeviceId.value = d.id
+            }
+            if (d.identityMismatch) item(key = "mismatch", span = Full) {
+                OrbitCard(tone = Tone.Accent) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.WarningAmber, null, modifier = Modifier.size(22.dp)); Spacer(Modifier.width(10.dp))
+                        Text("Identity mismatch", style = OrbitType.headline)
+                    }
+                    Text("A link presented a different key than the paired one and was closed. Unpair and pair again only if you trust this device.", style = OrbitType.caption)
                 }
-            } else {
-                GradientButton("Pair", Modifier.weight(1f), Icons.Rounded.Link) { OrbitRepository.call("Pair") { it.requestPairing(d.id) } }
             }
-        }
-        val info by OrbitRepository.macInfo.collectAsStateWithLifecycle()
-        info[d.id]?.let { si ->
-            SectionLabel("System")
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("${si.model} · ${si.os} ${si.osVersion}", color = OrbitColors.Ink, style = MaterialTheme.typography.titleSmall)
-                androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-                SysInfoRow(si)
+            item(key = "battery") {
+                val b = d.battery
+                StatTile(if (b?.charging == true) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd, "Battery", caption = when { b == null -> "Not reported"; b.charging -> "Charging"; else -> "On battery" }) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        ProgressRing((b?.level?.toInt() ?: 0) / 100f, size = 84.dp, stroke = 7.dp, color = if ((b?.level?.toInt() ?: 100) < 20) c.chartRed else c.primary) {
+                            Text(b?.let { "${it.level}%" } ?: "—", style = OrbitType.headline, color = c.ink)
+                        }
+                    }
+                }
             }
+            item(key = "link") {
+                val kind = OrbitRepository.linkKind(d)
+                val kinds = d.transports.mapNotNull { OrbitRepository.linkKind(d, it) }.distinct()
+                StatTile(linkIcon(kind), "Connection", value = if (d.connected) kind?.label() ?: "Linked" else "Offline",
+                    caption = kinds.joinToString(" · ") { it.label() }.ifEmpty { "No live transports" })
+            }
+            item(key = "seen") { StatTile(Icons.Outlined.AccessTime, "Last seen", value = if (d.connected) "now" else relativeTime(d.lastSeenMs?.toLong())) }
+            item(key = "address") { StatTile(Icons.Outlined.Lan, "Address", caption = d.addresses.ifEmpty { listOf("None known") }.joinToString("\n")) }
+            if (si != null) {
+                item(key = "cpu") { StatTile(Icons.Outlined.Memory, "CPU", value = si.cpuLoad?.let { "$it%" } ?: "—", caption = si.cpu ?: si.model) }
+                item(key = "mem") { StatTile(Icons.Outlined.Memory, "Memory", value = si.memUsed?.let { formatBytes(it) } ?: "—", caption = si.memTotal?.let { "of ${formatBytes(it)}" }) }
+                item(key = "disk") { StatTile(Icons.Outlined.Storage, "Disk free", value = si.diskFree?.let { formatBytes(it) } ?: "—", caption = si.diskTotal?.let { "of ${formatBytes(it)}" }) }
+                item(key = "uptime") { StatTile(Icons.Outlined.Update, "Uptime", value = si.uptimeSec?.let { uptimeText(it) } ?: "—", caption = "${si.os} ${si.osVersion}") }
+            }
+            item(key = "actions", span = Full) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (d.paired) {
+                        PrimaryButton("Ping", { Actions.ping(d) }, Modifier.weight(1f), Icons.Outlined.WavingHand, enabled = d.connected)
+                        PrimaryButton("All actions", { go("actions") }, Modifier.weight(1f), Icons.Outlined.Link, tone = Tone.Raised)
+                    } else {
+                        PrimaryButton("Pair", { OrbitRepository.call("Pair") { it.requestPairing(d.id) } }, Modifier.weight(1f), Icons.Outlined.Link)
+                    }
+                }
+            }
+            if (d.paired && isPrimary) {
+                item(key = "caps-h", span = Full) { SectionHeader("Capabilities") }
+                items(Features.all.distinctBy { it.route }, key = { "cap-" + it.key }) { f ->
+                    StatTile(f.icon, f.title, caption = f.subtitle, onClick = { runFeature(f.route, go) { share = true } })
+                }
+            } else if (d.paired) {
+                item(key = "caps-note", span = Full) {
+                    Text("Make ${d.name} the primary device (★) to use its actions.", style = OrbitType.caption, color = c.inkMuted, modifier = Modifier.padding(horizontal = 6.dp))
+                }
+            }
+            item(key = "details", span = Full) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHeader("Details")
+                    ListContainer {
+                        ListRow("Device ID", subtitle = d.id.chunked(4).joinToString(" "), leading = { IconCircle(Icons.Outlined.Fingerprint) })
+                        if (d.capabilities.isNotEmpty()) ListRow("Capabilities", subtitle = d.capabilities.joinToString(" · "), subtitleLines = 6, divider = true, leading = { IconCircle(Icons.Outlined.Link) })
+                    }
+                    if (d.paired) PrimaryButton("Unpair ${d.name}", { confirmUnpair = true }, Modifier.fillMaxWidth(), Icons.Outlined.LinkOff, tone = Tone.Raised)
+                }
+            }
+            item(key = "bottom", span = Full) { Column { BottomSpacer(false) } }
         }
-        GlassButton("All actions", Modifier.fillMaxWidth(), Icons.Rounded.Link) { go("actions") }
-        SectionLabel("Details")
-        GlassCard(Modifier.fillMaxWidth()) {
-            SettingRow("Device ID", d.id.chunked(4).joinToString(" "), Icons.Rounded.Fingerprint)
-            SettingRow("Addresses", d.addresses.ifEmpty { listOf("none known") }.joinToString("\n"), Icons.Rounded.Lan)
-            SettingRow("Last seen", relativeTime(d.lastSeenMs?.toLong()) + (d.appVersion?.let { " · Orbit $it" } ?: ""), Icons.Rounded.Update)
-            if (d.capabilities.isNotEmpty()) SettingRow("Capabilities", d.capabilities.joinToString(" · "), Icons.Rounded.Link)
-        }
-        if (d.paired) {
-            Spacer(Modifier.height(4.dp))
-            GlassButton("Unpair ${d.name}", Modifier.fillMaxWidth(), Icons.Rounded.LinkOff, tint = OrbitColors.Red) { confirmUnpair = true }
-        }
-        if (selected == null) Unit
     }
+    if (share) d?.let { ShareLinkDialog(it) { share = false } }
     if (confirmUnpair && d != null) {
         AlertDialog(
             onDismissRequest = { confirmUnpair = false },
-            title = { Text("Unpair ${d.name}?") },
-            text = { Text("Both devices forget each other's keys. You can pair again later.") },
-            confirmButton = { TextButton({ confirmUnpair = false; OrbitRepository.call("Unpair") { it.unpair(d.id) }; back() }) { Text("Unpair", color = OrbitColors.Red) } },
-            dismissButton = { TextButton({ confirmUnpair = false }) { Text("Cancel") } },
+            containerColor = c.surface,
+            title = { Text("Unpair ${d.name}?", style = OrbitType.title2, color = c.ink) },
+            text = { Text("Both devices forget each other's keys. You can pair again later.", style = OrbitType.body, color = c.inkMuted) },
+            confirmButton = { TextButton({ confirmUnpair = false; OrbitRepository.call("Unpair") { it.unpair(d.id) }; back() }) { Text("Unpair", color = c.danger, style = OrbitType.label) } },
+            dismissButton = { TextButton({ confirmUnpair = false }) { Text("Cancel", color = c.inkMuted, style = OrbitType.label) } },
         )
     }
 }

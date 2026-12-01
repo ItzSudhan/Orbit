@@ -1,25 +1,22 @@
 package dev.orbit.android.ui.screens
 
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.CallMade
-import androidx.compose.material.icons.automirrored.rounded.CallReceived
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.automirrored.outlined.CallMade
+import androidx.compose.material.icons.automirrored.outlined.CallReceived
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,20 +34,24 @@ import dev.orbit.android.data.ClipDirection
 import dev.orbit.android.data.OrbitRepository
 import dev.orbit.android.feature.ClipboardBridge
 import dev.orbit.android.ui.Actions
-import dev.orbit.android.ui.Features
 import dev.orbit.android.ui.MainActivity
 import dev.orbit.android.ui.components.EmptyState
-import dev.orbit.android.ui.components.GlassButton
-import dev.orbit.android.ui.components.GlassCard
-import dev.orbit.android.ui.components.GradientButton
-import dev.orbit.android.ui.components.OrbitScreen
-import dev.orbit.android.ui.components.SectionLabel
+import dev.orbit.android.ui.components.IconCircle
+import dev.orbit.android.ui.components.ListRow
+import dev.orbit.android.ui.components.OrbitCard
+import dev.orbit.android.ui.components.OrbitLazyScreen
+import dev.orbit.android.ui.components.OrbitSwitch
+import dev.orbit.android.ui.components.OrbitTextField
+import dev.orbit.android.ui.components.PrimaryButton
+import dev.orbit.android.ui.components.SectionHeader
+import dev.orbit.android.ui.components.StatusChip
+import dev.orbit.android.ui.components.Tone
+import dev.orbit.android.ui.components.groupedRow
 import dev.orbit.android.ui.relativeTime
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitShapes
+import dev.orbit.android.ui.theme.OrbitType
 import kotlinx.coroutines.launch
-
-@Composable
-fun switchColors() = SwitchDefaults.colors(checkedTrackColor = OrbitColors.Accent, checkedThumbColor = androidx.compose.ui.graphics.Color.White)
 
 @Composable
 fun ClipboardScreen(back: () -> Unit) {
@@ -63,53 +64,60 @@ fun ClipboardScreen(back: () -> Unit) {
     val primary by OrbitRepository.primaryDevice.collectAsStateWithLifecycle()
     var compose by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val c = Orbit.colors
 
-    OrbitScreen("Clipboard", back, feature = Features.Clipboard, subtitle = "Copy on one, paste on the other") {
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text("ON THIS PHONE", style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
-            Spacer(Modifier.height(8.dp))
-            Text(current ?: "Clipboard is empty", style = MaterialTheme.typography.bodyLarge, color = if (current == null) OrbitColors.Sub else OrbitColors.Ink, maxLines = 6, overflow = TextOverflow.Ellipsis)
-            Spacer(Modifier.height(14.dp))
-            GradientButton("Send to ${primary?.name ?: "Mac"}", Modifier.fillMaxWidth(), Icons.AutoMirrored.Rounded.Send, enabled = current != null && primary?.connected == true) {
-                ClipboardBridge.send(ctx, current)?.let { OrbitRepository.emit("Clipboard sent to $it") }
-            }
-        }
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text("SEND SOMETHING ELSE", style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(compose, { compose = it }, Modifier.fillMaxWidth(), placeholder = { Text("Type text or a link…") }, colors = orbitFieldColors(), shape = MaterialTheme.shapes.large, minLines = 2)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                GlassButton("As clipboard", Modifier.weight(1f), enabled = compose.isNotBlank()) { ClipboardBridge.send(ctx, compose); compose = "" }
-                GlassButton(if (Actions.looksLikeUrl(compose)) "Open link" else "Share text", Modifier.weight(1f), enabled = compose.isNotBlank() && primary != null) {
-                    primary?.let { d -> if (Actions.looksLikeUrl(compose)) Actions.shareUrl(d, compose) else Actions.shareText(d, compose) }; compose = ""
-                }
-            }
-        }
-        GlassCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Auto-send copies", style = MaterialTheme.typography.titleSmall, color = OrbitColors.Ink)
-                    Text("Android only lets Orbit read the clipboard while it's open. Use the Quick Settings tile or the notification button from anywhere.", style = MaterialTheme.typography.bodySmall, color = OrbitColors.Sub)
-                }
-                Switch(settings.clipboardAutoSend, { v -> scope.launch { OrbitRepository.settings.update { it.copy(clipboardAutoSend = v) } } }, colors = switchColors())
-            }
-        }
-        SectionLabel("History")
-        if (history.isEmpty()) EmptyState(Icons.Rounded.History, "Nothing yet", "Text you send or receive shows up here.")
-        history.forEach { e ->
-            GlassCard(Modifier.fillMaxWidth(), onClick = { ClipboardBridge.setFromRemote(ctx, e.text); OrbitRepository.emit("Copied") }) {
+    OrbitLazyScreen("Clipboard", back, subtitle = "Copy on one, paste on the other", gap = 0.dp) {
+        item(key = "current") {
+            OrbitCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), tone = Tone.Primary, radius = OrbitShapes.xl) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(if (e.direction == ClipDirection.SENT) Icons.AutoMirrored.Rounded.CallMade else Icons.AutoMirrored.Rounded.CallReceived, null,
-                        tint = if (e.direction == ClipDirection.SENT) OrbitColors.Accent else OrbitColors.Teal, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text((if (e.direction == ClipDirection.SENT) "To " else "From ") + e.deviceName + " · " + relativeTime(e.time), style = MaterialTheme.typography.labelMedium, color = OrbitColors.Sub, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.ContentCopy, null, tint = OrbitColors.Sub, modifier = Modifier.size(16.dp))
+                    StatusChip("On this phone", Icons.Outlined.ContentPaste)
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(e.text, color = OrbitColors.Ink, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+                Text(current ?: "Clipboard is empty", style = OrbitType.title2, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(16.dp))
+                PrimaryButton(
+                    "Send to ${primary?.name ?: "computer"}", { ClipboardBridge.send(ctx, current)?.let { OrbitRepository.emit("Clipboard sent to $it") } },
+                    Modifier.fillMaxWidth(), Icons.AutoMirrored.Outlined.Send, tone = Tone.Raised, enabled = current != null && primary?.connected == true,
+                )
+            }
+        }
+        item(key = "compose") {
+            OrbitCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Text("Send something else", style = OrbitType.headline, color = c.ink)
+                Spacer(Modifier.height(10.dp))
+                OrbitTextField(compose, { compose = it }, placeholder = "Type text or a link…", singleLine = false, minLines = 2)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton("As clipboard", { ClipboardBridge.send(ctx, compose); compose = "" }, Modifier.weight(1f), Icons.Outlined.ContentCopy, tone = Tone.Sunken, enabled = compose.isNotBlank())
+                    val url = Actions.looksLikeUrl(compose)
+                    PrimaryButton(if (url) "Open link" else "Share text", {
+                        primary?.let { d -> if (url) Actions.shareUrl(d, compose) else Actions.shareText(d, compose) }; compose = ""
+                    }, Modifier.weight(1f), if (url) Icons.Outlined.Link else Icons.AutoMirrored.Outlined.Send, enabled = compose.isNotBlank() && primary != null)
+                }
+            }
+        }
+        item(key = "auto") {
+            OrbitCard(Modifier.fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp)) {
+                ListRow(
+                    "Auto-send copies",
+                    subtitle = "Android only lets Orbit read the clipboard while it's open. Use the Quick Settings tile or the notification button from anywhere.",
+                    subtitleLines = 4,
+                    trailing = { OrbitSwitch(settings.clipboardAutoSend, { v -> scope.launch { OrbitRepository.settings.update { it.copy(clipboardAutoSend = v) } } }) },
+                )
+            }
+        }
+        item(key = "h") { SectionHeader("History", Modifier.padding(top = 12.dp, bottom = 12.dp)) }
+        if (history.isEmpty()) item(key = "empty") { EmptyState(Icons.Outlined.History, "Nothing yet", "Text you send or receive shows up here.") }
+        itemsIndexed(history, key = { _, e -> "${e.time}-${e.text.hashCode()}" }) { i, e ->
+            Column(Modifier.fillMaxWidth().groupedRow(i, history.lastIndex, c.surface)) {
+                val sent = e.direction == ClipDirection.SENT
+                ListRow(
+                    e.text, subtitle = (if (sent) "To " else "From ") + e.deviceName + " · " + relativeTime(e.time), divider = i > 0,
+                    onClick = { ClipboardBridge.setFromRemote(ctx, e.text); OrbitRepository.emit("Copied") },
+                    leading = { IconCircle(if (sent) Icons.AutoMirrored.Outlined.CallMade else Icons.AutoMirrored.Outlined.CallReceived, filled = !sent) },
+                    trailing = { Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.inkMuted, modifier = Modifier.padding(4.dp)) },
+                )
             }
         }
     }
 }
-

@@ -73,6 +73,8 @@ object OrbitRepository {
     val fsThumbs = MutableStateFlow<Map<String, String>>(emptyMap())
     /** Pending delayed power action on the Mac (action, fire-at ms). */
     val pendingPower = MutableStateFlow<Pair<String, Long>?>(null)
+    /** Recent battery levels per device (one sample per change), for the battery mini chart. */
+    val batteryHistory = MutableStateFlow<Map<String, List<Int>>>(emptyMap())
 
     private val _events = MutableSharedFlow<UiEvent>(extraBufferCapacity = 32)
     val events = _events.asSharedFlow()
@@ -177,6 +179,12 @@ object OrbitRepository {
 
     internal fun upsertDevice(d: DeviceInfo) {
         devices.update { it + (d.id to d) }
+        d.battery?.level?.toInt()?.let { lvl ->
+            batteryHistory.update { m ->
+                val prev = m[d.id].orEmpty()
+                if (prev.lastOrNull() == lvl) m else m + (d.id to (prev + lvl).takeLast(24))
+            }
+        }
     }
 
     internal fun removeDevice(id: String) {

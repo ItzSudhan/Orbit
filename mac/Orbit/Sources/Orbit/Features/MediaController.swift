@@ -48,11 +48,44 @@ final class MediaController {
     @ObservationIgnored private var artworkCache: (key: String, data: Data?)?
     private nonisolated static let queue = DispatchQueue(label: "dev.orbit.applescript", qos: .utility)
 
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var pendingTick: DispatchWorkItem?
+
+    /// Event-driven: Music and Spotify post distributed notifications on every play/pause/track
+    /// change, and NSWorkspace tells us when they launch or quit. A slow fallback timer (only does
+    /// work while a player is running and someone could see it) catches volume/seek changes.
     func start() {
-        let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
-        t.tolerance = 0.5
+        let dnc = DistributedNotificationCenter.default()
+        for name in ["com.apple.Music.playerInfo", "com.spotify.client.PlaybackStateChanged"] {
+            observers.append(dnc.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleTick() }
+            })
+        }
+        let ws = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+                guard id == "com.apple.Music" || id == "com.spotify.client" else { return }
+                MainActor.assumeIsolated { self?.scheduleTick() }
+            })
+        }
+        let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.runningPlayers().isEmpty else { return }
+                self.tick()
+            }
+        }
+        t.tolerance = 10
         RunLoop.main.add(t, forMode: .common)
         timer = t
+    }
+
+    /// Coalesce bursts of player notifications into one AppleScript read.
+    private func scheduleTick() {
+        pendingTick?.cancel()
+        let item = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.tick() } }
+        pendingTick = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: item)
     }
 
     // MARK: Phone side

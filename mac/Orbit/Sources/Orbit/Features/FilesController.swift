@@ -42,12 +42,13 @@ final class FilesController {
     var pendingDownloads: Set<String> = []
     @ObservationIgnored private var pending: [String: String] = [:]   // requestId → path
     @ObservationIgnored private var thumbRequested: Set<String> = []
+    @ObservationIgnored private var thumbOrder: [String] = []
     @ObservationIgnored private var lastDevice: String?
 
     // MARK: Phone browser
 
     func open(_ deviceId: String, path newPath: String, push: Bool = true) {
-        if lastDevice != deviceId { thumbnails.removeAll(); thumbRequested.removeAll(); history.removeAll(); lastDevice = deviceId }
+        if lastDevice != deviceId { thumbnails.removeAll(); thumbRequested.removeAll(); thumbOrder.removeAll(); history.removeAll(); lastDevice = deviceId }
         if push && newPath != path { history.append(path) }
         path = newPath
         loading = true
@@ -91,6 +92,12 @@ final class FilesController {
     func handleThumbnail(_ b: [String: Any]) {
         guard let p = b.str("path"), let s = b.str("jpeg"), let d = Data(base64Encoded: s), let img = NSImage(data: d) else { return }
         thumbnails[p] = img
+        thumbOrder.append(p)
+        // Keep the cache bounded (≈200 px JPEGs; ~150 is a few screens of tiles).
+        while thumbOrder.count > 150 {
+            let old = thumbOrder.removeFirst()
+            if old != p { thumbnails.removeValue(forKey: old); thumbRequested.remove(old) }
+        }
     }
 
     func download(_ deviceId: String, _ e: RemoteEntry) {

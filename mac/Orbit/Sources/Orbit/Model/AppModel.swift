@@ -4,13 +4,13 @@ import Observation
 import OrbitCore
 
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case orbit, discover, messages, files, phone, notifications, media, transfers, settings, commands
+    case orbit, discover, messages, files, phone, notifications, media, transfers, settings, commands, device
     var id: String { rawValue }
-    /// Sidebar items (Commands is reached via "See all" in Quick actions and the Device menu).
+    /// Sidebar items (Commands and the device detail are reached from Home, ⌘K and the Device menu).
     static let sidebar: [AppSection] = [.orbit, .discover, .messages, .files, .phone, .notifications, .media, .transfers, .settings]
     var title: String {
         switch self {
-        case .orbit: "Orbit"
+        case .orbit: "Home"
         case .discover: "Discover"
         case .messages: "Messages"
         case .files: "Files"
@@ -20,20 +20,30 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .media: "Media"
         case .commands: "Commands"
         case .settings: "Settings"
+        case .device: "Device"
+        }
+    }
+    /// Short sidebar label.
+    var shortTitle: String {
+        switch self {
+        case .phone: "Screen"
+        case .notifications: "Alerts"
+        default: title
         }
     }
     var icon: String {
         switch self {
-        case .orbit: "circle.dotted.circle"
-        case .discover: "safari"
+        case .orbit: "square.grid.2x2"
+        case .discover: "dot.radiowaves.left.and.right"
         case .messages: "message"
         case .files: "folder"
         case .phone: "iphone.gen3"
-        case .transfers: "arrow.up.arrow.down.circle"
+        case .transfers: "arrow.up.arrow.down"
         case .notifications: "bell"
         case .media: "play.circle"
-        case .commands: "command.circle"
+        case .commands: "command"
         case .settings: "gearshape"
+        case .device: "iphone.gen3"
         }
     }
 }
@@ -62,6 +72,12 @@ struct PhoneNotification: Identifiable, Equatable {
     var replyable: Bool
     var actions: [String]
     var key: String { "\(deviceId):\(id)" }
+}
+
+struct BatterySample: Equatable {
+    var level: Int
+    var charging: Bool
+    var at: Date
 }
 
 struct Toast: Identifiable, Equatable {
@@ -111,10 +127,19 @@ final class AppModel {
     var toasts: [Toast] = []
     var notifications: [PhoneNotification] = []
     var call: CallInfo?
-    var windowVisible = true
+    var windowVisible = true {
+        didSet {
+            guard windowVisible != oldValue else { return }
+            if windowVisible { clipboard.refreshPreview() } else if phone.streaming { phone.stopStream(nil) }
+        }
+    }
+    /// Pasteboard text shown on the Clipboard tile (refreshed on change / when the window shows).
+    var clipboardPreview = ""
     var showOnboarding = false
-    /// Last time data flowed to/from a device (drives orbit beam pulses).
+    /// Last time data flowed to/from a device.
     var activity: [String: Date] = [:]
+    /// Recent battery samples per device (oldest first) for the battery tile's mini chart.
+    var batteryHistory: [String: [BatterySample]] = [:]
 
     // Feature controllers
     @ObservationIgnored lazy var clipboard = ClipboardController(model: self)
@@ -130,6 +155,7 @@ final class AppModel {
     let files: FilesController
     let messages: MessagesController
     let system: SystemController
+    let updater = UpdateController()
     @ObservationIgnored private var frameBridge: FrameBridge!
     var showActions = false
     @ObservationIgnored lazy var network = NetworkMonitor(model: self)
@@ -174,6 +200,7 @@ final class AppModel {
         files.model = self
         messages.model = self
         system.model = self
+        updater.model = self
         battery.start()
         startNode()
         clipboard.start()
@@ -182,6 +209,7 @@ final class AppModel {
         network.start()
         if settings.bluetoothEnabled { bluetooth.setEnabled(true) }
         debug.start()
+        updater.start()
         if !settings.onboarded && ProcessInfo.processInfo.environment["ORBIT_SKIP_ONBOARDING"] == nil {
             showOnboarding = true
         }
@@ -241,6 +269,7 @@ final class AppModel {
         node?.stop()
         node = nil
         connectedIds.removeAll()
+        clipboard.updateActive()
         devices.removeAll()
         startNode()
         bluetooth.republishIfNeeded()
@@ -283,6 +312,7 @@ final class AppModel {
         case .deviceRemoved(let id):
             devices.removeValue(forKey: id)
             connectedIds.remove(id)
+            clipboard.updateActive()
             if selectedDeviceId == id { selectedDeviceId = sortedDevices.first?.id }
         case .pairRequest(let r):
             handlePairRequest(r)
@@ -302,14 +332,17 @@ final class AppModel {
     private func upsert(_ d: DeviceInfo) {
         let old = devices[d.id]
         devices[d.id] = d
+        recordBattery(d)
         if selectedDeviceId == nil || devices[selectedDeviceId!] == nil { selectedDeviceId = d.id }
         let nowConnected = d.paired && d.connected
         if nowConnected && !connectedIds.contains(d.id) {
             connectedIds.insert(d.id)
+            clipboard.updateActive()
             Log.info("device connected: \(d.name) (\(d.id)) via \(d.activeTransport.map { "\($0)" } ?? "?")")
             onConnected(d)
         } else if !nowConnected && connectedIds.contains(d.id) {
             connectedIds.remove(d.id)
+            clipboard.updateActive()
             messages.reset()
             if screen.streamingTo == d.id { screen.stopStream(notify: false) }
             Log.info("device disconnected: \(d.name)")
@@ -554,6 +587,15 @@ final class AppModel {
         }
     }
 
+    func recordBattery(_ d: DeviceInfo) {
+        guard let b = d.battery else { return }
+        var h = batteryHistory[d.id] ?? []
+        if let last = h.last, last.level == b.level, last.charging == b.charging, Date().timeIntervalSince(last.at) < 300 { return }
+        h.append(BatterySample(level: Int(b.level), charging: b.charging, at: .now))
+        if h.count > 28 { h.removeFirst(h.count - 28) }
+        batteryHistory[d.id] = h
+    }
+
     // MARK: Actions
 
     func pulse(_ deviceId: String) { activity[deviceId] = .now }
@@ -781,19 +823,27 @@ extension Transport {
         switch self {
         case .lan: "wifi"
         case .bluetooth: "dot.radiowaves.right"
-        case .relay: "cloud.fill"
+        case .relay: "cloud"
         }
     }
 }
 
 extension DeviceInfo {
     var symbol: String {
+        if platform == .windows {
+            switch deviceType {
+            case .laptop: return "laptopcomputer"
+            case .phone: return "iphone.gen3"
+            case .tablet: return "ipad"
+            case .desktop, .unknown: return "pc"
+            }
+        }
         switch deviceType {
-        case .phone: "iphone.gen3"
-        case .tablet: "ipad"
-        case .laptop: "laptopcomputer"
-        case .desktop: "desktopcomputer"
-        case .unknown: "questionmark.circle"
+        case .phone: return "iphone.gen3"
+        case .tablet: return "ipad"
+        case .laptop: return "laptopcomputer"
+        case .desktop: return platform == .macos ? "desktopcomputer" : "pc"
+        case .unknown: return "questionmark.circle"
         }
     }
     var hasTailscaleAddress: Bool { addresses.contains { Net.isTailscale($0) } }

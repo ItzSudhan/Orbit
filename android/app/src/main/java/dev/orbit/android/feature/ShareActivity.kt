@@ -46,9 +46,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.orbit.android.data.OrbitRepository
 import dev.orbit.android.service.OrbitService
 import dev.orbit.android.ui.Actions
-import dev.orbit.android.ui.components.StatusDot
-import dev.orbit.android.ui.components.glass
-import dev.orbit.android.ui.theme.OrbitColors
+import dev.orbit.android.ui.components.CheckCircle
+import dev.orbit.android.ui.components.IconCircle
+import dev.orbit.android.ui.components.ListRow
+import dev.orbit.android.ui.components.deviceIcon
+import dev.orbit.android.ui.theme.Orbit
+import dev.orbit.android.ui.theme.OrbitShapes
+import dev.orbit.android.ui.theme.OrbitType
 import dev.orbit.android.ui.theme.OrbitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -100,32 +104,29 @@ class ShareActivity : ComponentActivity() {
                         finish()
                     }
                 }
-                Box(Modifier.fillMaxSize().background(Color(0x551B1E3C)).clickable(remember { MutableInteractionSource() }, null) { finish() }, contentAlignment = Alignment.BottomCenter) {
+                val c = Orbit.colors
+                Box(Modifier.fillMaxSize().background(Color(0x6612141C)).clickable(remember { MutableInteractionSource() }, null) { finish() }, contentAlignment = Alignment.BottomCenter) {
                     Column(
-                        Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).glass(RoundedCornerShape(30.dp)).clickable(remember { MutableInteractionSource() }, null) {}.padding(22.dp),
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).clip(RoundedCornerShape(OrbitShapes.xl)).background(c.surface)
+                            .clickable(remember { MutableInteractionSource() }, null) {}.padding(vertical = 20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("SEND WITH ORBIT", style = MaterialTheme.typography.labelSmall, color = OrbitColors.Sub)
-                        Text(what, style = MaterialTheme.typography.titleLarge, color = OrbitColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        val paired = devices.filter { it.paired }
-                        if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(Modifier.size(22.dp), color = OrbitColors.Accent, strokeWidth = 2.dp); Spacer(Modifier.width(12.dp)); Text("Sending…", color = OrbitColors.Ink)
+                        Column(Modifier.padding(horizontal = 22.dp)) {
+                            Text("Send with Orbit", style = OrbitType.label, color = c.inkMuted)
+                            Text(what, style = OrbitType.title2, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
-                        else if (paired.isEmpty()) Text("No paired Mac yet. Open Orbit to pair.", color = OrbitColors.Sub)
-                        else paired.forEach { d ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFF6F7FD)).clickable { send(d) }.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(Modifier.size(44.dp).clip(CircleShape).background(OrbitColors.AccentSoft), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Laptop, null, tint = OrbitColors.Accent)
-                                }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(d.name, color = OrbitColors.Ink, style = MaterialTheme.typography.titleMedium)
-                                    Text(if (d.connected) "Connected" else "Offline — will try anyway", color = OrbitColors.Sub, style = MaterialTheme.typography.bodySmall)
-                                }
-                                StatusDot(d.connected, OrbitColors.Green)
+                        val paired = devices.filter { it.paired }
+                        if (busy) Row(Modifier.padding(horizontal = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(22.dp), color = c.primary, strokeWidth = 2.dp); Spacer(Modifier.width(12.dp)); Text("Sending…", style = OrbitType.body, color = c.ink)
+                        }
+                        else if (paired.isEmpty()) Text("No paired computer yet. Open Orbit to pair.", style = OrbitType.body, color = c.inkMuted, modifier = Modifier.padding(horizontal = 22.dp))
+                        else Column {
+                            paired.forEachIndexed { i, d ->
+                                ListRow(
+                                    d.name, subtitle = if (d.connected) "Connected" else "Offline — will try anyway", divider = i > 0,
+                                    onClick = { send(d) }, leading = { IconCircle(deviceIcon(d), filled = d.connected) },
+                                    trailing = { CheckCircle(d.connected) },
+                                )
                             }
                         }
                     }
@@ -142,7 +143,7 @@ class ScreenshotTileService : TileService() {
         OrbitRepository.init(this)
         val d = OrbitRepository.primary()
         val ok = d != null && OrbitRepository.send(d.id, "screen.capture", quiet = true)
-        Toast.makeText(applicationContext, if (ok) "Capturing ${d!!.name}'s screen…" else "Mac not connected", Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, if (ok) "Capturing ${d!!.name}'s screen…" else "Computer not connected", Toast.LENGTH_SHORT).show()
         if (ok) {
             // Collapse the shade so the viewer is visible when the screenshot lands.
             val i = Intent(this, dev.orbit.android.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
