@@ -1,13 +1,66 @@
-# Orbit
+<p align="center">
+  <img src="design/icon/orbit-512.png" width="128" alt="Orbit icon">
+</p>
 
-Orbit links a Mac and an Android phone, KDE Connect-style: clipboard sync, notifications,
-battery, ping, find-my-phone, sharing, file transfer, media control, remote input, commands and
-telephony. Every link (LAN TCP, Tailscale, Bluetooth LE, or a Cloudflare relay) carries the same
-end-to-end encrypted frames.
+<h1 align="center">Orbit</h1>
+
+<p align="center">
+  Your phone and your computer, in one orbit.<br>
+  Clipboard, notifications, files, media and screens between Android and macOS or Windows,
+  end-to-end encrypted.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ItzSudhan/Orbit/releases/latest"><b>Download the latest release</b></a>
+  · macOS (Apple silicon + Intel) · Android · Windows
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/mac-home-light.png" width="49%" alt="Orbit on macOS, light mode">
+  <img src="docs/screenshots/mac-home-dark.png" width="49%" alt="Orbit on macOS, dark mode">
+</p>
+
+## Screenshots
+
+**Android**
+
+<p align="center">
+  <img src="docs/screenshots/android-home-light.png" width="24%" alt="Android home">
+  <img src="docs/screenshots/android-device-light.png" width="24%" alt="Android device card">
+  <img src="docs/screenshots/android-notifications-dark.png" width="24%" alt="Android notification mirroring">
+  <img src="docs/screenshots/android-remote-light.png" width="24%" alt="Android remote touchpad">
+</p>
+
+**Windows**
+
+<p align="center">
+  <img src="docs/screenshots/windows-home-light.png" width="49%" alt="Orbit on Windows, home with update banner">
+  <img src="docs/screenshots/windows-devices-dark.png" width="49%" alt="Orbit on Windows, devices">
+</p>
+
+**Built-in updates**: Orbit checks GitHub Releases, shows what's new and installs the update in place.
+
+<p align="center">
+  <img src="docs/screenshots/mac-update-sheet-dark.png" width="70%" alt="Update sheet on macOS">
+</p>
+
+## Features
+
+- Clipboard sync, both ways
+- Notification mirroring with reply, dismiss and actions
+- File transfers both ways, and browsing files on the other device
+- Media controls, remote mouse / keyboard / presenter, live screen view in both directions
+- Find my phone, battery, ping, custom commands, calls and SMS
+- Pair by scanning a QR code, confirm with a 6-digit code
+- Works over Wi-Fi, Tailscale, Bluetooth LE (Mac) or a Cloudflare relay, all with the same
+  end-to-end encrypted frames
+- Light and dark mode, auto-update on every platform
+
+## How it's built
 
 One Rust core implements all protocol, crypto, discovery, transports and file transfer. The
-native apps (SwiftUI on macOS, Kotlin/Jetpack Compose on Android) use it only through UniFFI
-bindings.
+native apps (SwiftUI on macOS, Kotlin/Jetpack Compose on Android, Compose Multiplatform Desktop on
+Windows) use it only through UniFFI bindings.
 
 ## Layout
 
@@ -21,6 +74,8 @@ bindings.
 | `relay/` | Cloudflare Worker + Durable Object relay (PROTOCOL.md §7) |
 | `mac/` | macOS app. `mac/OrbitCore/` is the generated Swift package |
 | `android/` | Android app. Native libs and Kotlin bindings are generated into `android/app/src/main/` |
+| `desktop/` | Windows app (Compose Multiplatform Desktop, packaged as an MSI). See [`desktop/README.md`](desktop/README.md) |
+| `docs/screenshots/` | Screenshots used in this README |
 
 ## Core (`core/`)
 
