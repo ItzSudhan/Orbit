@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.outlined.Reply
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeDown
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,6 +58,7 @@ object OrbitIcons {
         "sparkles" -> Icons.Outlined.AutoAwesome
         "mute" -> Icons.AutoMirrored.Outlined.VolumeOff
         "volume" -> Icons.AutoMirrored.Outlined.VolumeUp
+        "volumedown" -> Icons.AutoMirrored.Outlined.VolumeDown
         "display" -> Icons.Outlined.DesktopAccessDisabled
         "power" -> Icons.Outlined.PowerSettingsNew
         "restart" -> Icons.Outlined.RestartAlt

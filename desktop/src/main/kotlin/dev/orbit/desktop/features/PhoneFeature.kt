@@ -31,6 +31,13 @@ data class PhoneStatus(
 
 data class ViewerItem(val path: String, val title: String, val subtitle: String)
 
+/** Live view presets (resolution = max frame width; 4096 means native). */
+object StreamOptions {
+    const val NATIVE = 4096
+    val widths = listOf(480 to "480p", 720 to "720p", 1080 to "1080p", NATIVE to "Native")
+    val fps = listOf(10, 15, 20, 30)
+}
+
 /**
  * Observing / controlling the phone from the PC: live screen (channel-1 frames), remote input
  * (`remote.*`), screenshot / camera requests, volume, ringer, DND, connectivity, system info.
@@ -43,9 +50,13 @@ class PhoneFeature(private val model: AppModel) {
     var streaming by mutableStateOf(false)
     var streamError by mutableStateOf<String?>(null)
     var fps by mutableStateOf(0.0)
+    /** When the current live view started (drives the LIVE timer); null while not streaming. */
     var streamStartedAt by mutableStateOf<Long?>(null)
-    var quality by mutableStateOf(60f)
-    var maxWidth by mutableStateOf(720)
+
+    // Stream settings, persisted in settings.json.
+    val maxWidth: Int get() = model.settings.data.streamMaxWidth
+    val streamFps: Int get() = model.settings.data.streamFps
+    val quality: Int get() = model.settings.data.streamQuality
     private val frameTimes = ArrayDeque<Long>()
     private val decoding = AtomicBoolean(false)
 
@@ -81,10 +92,28 @@ class PhoneFeature(private val model: AppModel) {
 
     fun startStream(d: String) {
         streamError = null
-        model.send(d, "screen.stream.start", "maxWidth" to maxWidth, "fps" to 20, "quality" to quality.toInt())
+        model.send(d, "screen.stream.start", "maxWidth" to maxWidth, "fps" to streamFps, "quality" to quality)
         streaming = true
         streamStartedAt = System.currentTimeMillis()
         frameDevice = d
+    }
+
+    /**
+     * Changes the stream settings (persisted). While a stream runs, the change is applied in place
+     * with `screen.stream.config` (no restart, no new consent prompt on the phone).
+     */
+    fun configureStream(maxWidth: Int? = null, fps: Int? = null, quality: Int? = null) {
+        model.settings.update {
+            it.copy(
+                streamMaxWidth = maxWidth ?: it.streamMaxWidth,
+                streamFps = (fps ?: it.streamFps).coerceIn(1, 30),
+                streamQuality = (quality ?: it.streamQuality).coerceIn(10, 95),
+            )
+        }
+        val d = frameDevice
+        if (streaming && d != null) {
+            model.send(d, "screen.stream.config", "maxWidth" to this.maxWidth, "fps" to streamFps, "quality" to this.quality)
+        }
     }
 
     fun stopStream(d: String?) {

@@ -34,7 +34,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.orbit.desktop.ui.theme.Orbit
-import dev.orbit.desktop.ui.theme.Radii
 
 /**
  * Thin pill slider (volume, seek). [onChange] fires while dragging; [onCommit] once on release
@@ -103,12 +102,14 @@ fun ChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> U
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 }
 
-/** The primary-soft rounded band at the bottom of a HeroCard (the reference "Slots" strip). */
+/**
+ * The quick-actions strip at the bottom of a HeroCard. No band fill of its own: the pills sit
+ * directly on the card (boxes in a card, never a box in a box in a card).
+ */
 @Composable
 fun HeroBand(title: String, modifier: Modifier = Modifier, trailing: String? = null, content: @Composable RowScope.() -> Unit) {
-    val c = Orbit.colors
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radii.lg)).background(c.primarySoft.copy(alpha = if (c.isDark) 0.9f else 0.75f)).padding(14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
             Label(title, Orbit.type.label, Color.White, modifier = Modifier.weight(1f))
             if (trailing != null) Label(trailing, Orbit.type.label, Color.White.copy(alpha = 0.8f))
         }

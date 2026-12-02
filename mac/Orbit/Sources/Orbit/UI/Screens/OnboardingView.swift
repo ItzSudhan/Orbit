@@ -10,7 +10,7 @@ struct OnboardingView: View {
     var body: some View {
         @Bindable var s = model.settings
         ZStack {
-            Theme.page.ignoresSafeArea()
+            Theme.canvas.ignoresSafeArea()
             VStack(spacing: 0) {
                 Spacer(minLength: 30)
                 Group {
@@ -26,7 +26,7 @@ struct OnboardingView: View {
                 Spacer(minLength: 30)
                 HStack(spacing: 12) {
                     if step > 0 && step < 3 {
-                        CircleButton(icon: "chevron.left", size: 38, help: "Back") { go(step - 1) }
+                        CircleButton(icon: "arrow.left", size: 48, help: "Back") { go(step - 1) }
                     }
                     HStack(spacing: 6) {
                         ForEach(0..<4) { i in
@@ -37,7 +37,7 @@ struct OnboardingView: View {
                     .animation(Theme.spring, value: step)
                     Spacer()
                     if step < 3 {
-                        Button("Skip") { finish() }.buttonStyle(.pill(.plain))
+                        Button("Skip") { finish() }.buttonStyle(.pill(.secondary))
                     }
                     Button {
                         if step == 1 { model.applyDeviceName() }
@@ -70,7 +70,7 @@ struct OnboardingView: View {
                 Text("Your phone, in orbit around your Mac.\nClipboard, notifications, files, media and more — end-to-end encrypted.")
                     .type(.body).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)
             }
-            HStack(spacing: 28) {
+            HStack(spacing: 18) {
                 feature("doc.on.clipboard", "Clipboard")
                 feature("bell", "Notifications")
                 feature("paperplane", "Files")
@@ -83,24 +83,20 @@ struct OnboardingView: View {
     }
 
     private func feature(_ icon: String, _ t: String) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: icon).font(.system(size: 22, weight: .light)).foregroundStyle(Theme.primary).frame(height: 28)
-            Text(t).type(.label).foregroundStyle(Theme.inkMuted)
-        }
+        IconTile(icon: icon, title: t, size: 58) {}.allowsHitTesting(false)
     }
 
     private func name(_ binding: Binding<String>) -> some View {
         VStack(spacing: 20) {
-            Image(systemName: model.battery.hasBattery ? "laptopcomputer" : "desktopcomputer").font(.system(size: 64, weight: .ultraLight))
-                .foregroundStyle(Theme.primary)
+            IconCircle(icon: model.battery.hasBattery ? "laptopcomputer" : "desktopcomputer", size: 110, fill: Theme.surfaceRaised, tint: Theme.primary)
             Text("Name this Mac").type(.display).foregroundStyle(Theme.ink)
             Text("This is how it appears on your phone.").type(.body).foregroundStyle(Theme.inkMuted)
             TextField("", text: binding, prompt: Text("Name").foregroundStyle(Theme.inkFaint))
                 .textFieldStyle(.plain)
                 .font(.outfit(24, .semibold))
                 .multilineTextAlignment(.center)
-                .frame(width: 420, height: 56)
-                .overlay(alignment: .bottom) { Capsule().fill(Theme.primary).frame(height: 2) }
+                .frame(width: 420, height: 64)
+                .background(Capsule().fill(Theme.surfaceRaised))
         }
     }
 
@@ -108,7 +104,7 @@ struct OnboardingView: View {
         VStack(spacing: 18) {
             Text("A few permissions").type(.display).foregroundStyle(Theme.ink)
             Text("Grant what you need. You can change these any time in Settings.").type(.body).foregroundStyle(Theme.inkMuted)
-            RowStack(inset: 42) {
+            VStack(spacing: 16) {
                 PermissionRow(icon: "bell.badge", title: "Notifications", detail: "Mirror phone notifications, pings and incoming files", granted: notif) {
                     Task { notif = await model.notifier.requestAuthorization() }
                 }
@@ -127,8 +123,9 @@ struct OnboardingView: View {
                     model.bluetooth.setEnabled(true)
                 }
             }
+            .padding(24)
             .frame(width: 600)
-            .padding(.top, 8)
+            .card(.surface)
         }
         // Refresh grants while this step is shown (stops with the view).
         .onReceive(Timer.publish(every: 2, tolerance: 0.5, on: .main, in: .common).autoconnect()) { _ in
@@ -140,8 +137,11 @@ struct OnboardingView: View {
 
     private var done: some View {
         VStack(spacing: 22) {
-            Image(systemName: "checkmark.circle").font(.system(size: 72, weight: .ultraLight)).foregroundStyle(Theme.success)
-                .symbolEffect(.bounce, options: .nonRepeating)
+            ZStack {
+                Circle().fill(Theme.success).frame(width: 120, height: 120)
+                Image(systemName: "checkmark").font(.system(size: 50, weight: .medium)).foregroundStyle(.white)
+                    .symbolEffect(.bounce, options: .nonRepeating)
+            }
             Text("You're all set").type(.display).foregroundStyle(Theme.ink)
             Text("Open Orbit on your phone. It'll show up on Home — or scan the pairing QR.")
                 .type(.body).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center)

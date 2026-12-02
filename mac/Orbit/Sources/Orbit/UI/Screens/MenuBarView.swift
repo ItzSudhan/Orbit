@@ -20,94 +20,87 @@ struct MenuBarView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 AppIconImage()
-                    .frame(width: 34, height: 34)
+                    .frame(width: 38, height: 38)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Orbit").type(.headline).foregroundStyle(Theme.ink)
                     Text(model.nodeRunning ? model.settings.deviceName : (model.nodeError ?? "Offline"))
                         .type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 }
                 Spacer()
-                CircleButton(icon: "macwindow", size: 32, help: "Open Orbit") { open(.orbit) }
+                CircleButton(icon: "macwindow", size: 36, help: "Open Orbit") { open(.orbit) }
             }
-            .padding(.bottom, 12)
 
             if let r = model.updater.available {
-                divider
                 MenuUpdateRow(release: r) {
                     model.updater.showSheet = true
                     open(.orbit)
                 }
-                .padding(.horizontal, -12)
             }
 
             if model.pairedDevices.isEmpty {
-                divider
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("No paired devices yet").type(.row).foregroundStyle(Theme.ink)
+                VStack(spacing: 10) {
+                    Text("No paired devices yet").type(.label).foregroundStyle(.white)
                     Button { open(.orbit); model.openQR() } label: { Label("Pair a phone", systemImage: "qrcode") }
-                        .buttonStyle(.pill(.primary, compact: true))
+                        .buttonStyle(.pill(.onPrimary, compact: true))
                 }
-                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity).padding(.vertical, 18)
+                .card(.primary, radius: Theme.rLG, shadow: false)
             }
 
-            ForEach(model.pairedDevices, id: \.id) { d in
-                divider
-                MenuDeviceSection(device: d).padding(.vertical, 12)
-            }
+            ForEach(model.pairedDevices, id: \.id) { d in MenuDeviceCard(device: d) }
 
             if let pr = model.pairRequest, pr.incoming {
-                divider
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("\(pr.device.name) wants to pair").type(.row).foregroundStyle(Theme.ink)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(pr.device.name) wants to pair").type(.label).foregroundStyle(Theme.ink)
                     Text(AppModel.formatSAS(pr.sas)).font(.outfit(28, .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
                     HStack {
-                        Button("Reject") { model.rejectPairing() }.buttonStyle(.pill(.secondary, compact: true))
+                        Button("Reject") { model.rejectPairing() }.buttonStyle(.pill(.sunken, compact: true))
                         Button("Pair") { model.acceptPairing() }.buttonStyle(.pill(.primary, compact: true))
                     }
                 }
-                .padding(.vertical, 12)
+                .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                .card(.accent, radius: Theme.rMD, shadow: false)
             }
 
             if !model.activeTransfers.isEmpty {
-                divider
-                VStack(spacing: 0) {
+                VStack(spacing: 2) {
                     ForEach(model.activeTransfers.prefix(3)) { TransferRow(item: $0, compact: true) }
                 }
-                .padding(.vertical, 6).padding(.horizontal, -6)
+                .padding(6)
+                .card(.surface, radius: Theme.rMD, shadow: false)
             }
 
             if let n = model.notifications.first {
-                divider
                 Button { open(.notifications) } label: {
-                    ListRow(title: "\(n.appName): \(n.title)", subtitle: n.text) {
-                        AppIcon(n: n, size: 28)
-                    } trailing: {
+                    HStack(spacing: 10) {
+                        AppIcon(n: n, size: 32)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("\(n.appName): \(n.title)").type(.label).foregroundStyle(Theme.ink).lineLimit(1)
+                            Text(n.text).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                        }
+                        Spacer()
                         if model.notifications.count > 1 { CountBadge(count: model.notifications.count - 1) }
                     }
+                    .padding(10)
+                    .card(.surface, radius: Theme.rMD, shadow: false)
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, -12)
             }
 
-            divider
             HStack {
-                Button("Settings…") { open(.settings) }.buttonStyle(.pill(.plain, compact: true))
+                Button("Settings…") { open(.settings) }.buttonStyle(.pill(.secondary, compact: true))
                 Spacer()
-                Button("Quit Orbit") { NSApp.terminate(nil) }.buttonStyle(.pill(.plain, compact: true))
+                Button("Quit Orbit") { NSApp.terminate(nil) }.buttonStyle(.pill(.secondary, compact: true))
                     .keyboardShortcut("q")
             }
-            .padding(.top, 8)
-            .padding(.horizontal, -10)
         }
-        .padding(16)
-        .frame(width: 340)
-        .background(Theme.page)
+        .padding(14)
+        .frame(width: 350)
+        .background(Theme.canvas)
     }
-
-    private var divider: some View { Hairline() }
 
     private func open(_ s: AppSection) {
         model.section = s
@@ -116,58 +109,58 @@ struct MenuBarView: View {
     }
 }
 
-/// One paired device in the menu bar popover: status line, media and quick actions, all flat.
-struct MenuDeviceSection: View {
+struct MenuDeviceCard: View {
     @Environment(AppModel.self) private var model
     let device: DeviceInfo
 
     var body: some View {
         let on = device.connected
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: device.symbol).font(.system(size: 20, weight: .light)).foregroundStyle(on ? Theme.primary : Theme.inkMuted)
-                    .frame(width: 28)
+                IconCircle(icon: device.symbol, size: 40, fill: .white, tint: Theme.onPrimaryIcon)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(device.name).type(.headline).foregroundStyle(Theme.ink).lineLimit(1)
-                    HStack(spacing: 6) {
-                        Circle().fill(on ? Theme.success : Theme.inkFaint).frame(width: 6, height: 6)
-                        Text(on ? "\(device.linkLabel(tailscaleUp: model.hasTailscale)) · \(device.platform.label)" : "Offline · \(Fmt.ago(device.lastSeenMs))")
-                            .type(.caption).foregroundStyle(Theme.inkMuted)
-                    }
+                    Text(device.name).type(.headline).foregroundStyle(on ? .white : Theme.ink).lineLimit(1)
+                    Text(on ? "\(device.linkLabel(tailscaleUp: model.hasTailscale)) · \(device.platform.label)" : "Offline · \(Fmt.ago(device.lastSeenMs))")
+                        .type(.caption).foregroundStyle(on ? .white.opacity(0.75) : Theme.inkMuted)
                 }
                 Spacer()
                 if let b = device.battery {
-                    HStack(spacing: 4) {
-                        if b.charging { Image(systemName: "bolt.fill").font(.system(size: 10)).foregroundStyle(Theme.success) }
-                        Text("\(b.level)%").font(.outfit(15, .semibold)).monospacedDigit()
-                            .foregroundStyle(b.level <= 20 && !b.charging ? Theme.danger : Theme.ink)
+                    ProgressRing(progress: Double(b.level) / 100, size: 40, line: 3.5, tint: on ? .white : Theme.primary,
+                                 track: on ? .white.opacity(0.25) : Theme.surfaceSunken) {
+                        Text("\(b.level)").font(.outfit(12, .semibold)).foregroundStyle(on ? .white : Theme.ink)
                     }
                 }
             }
             if let m = model.media.phone[device.id], !m.isEmpty {
-                HStack(spacing: 10) {
-                    Artwork(state: m, size: 32, radius: 7)
+                HStack(spacing: 8) {
+                    Artwork(state: m, size: 30, radius: 8)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(m.title).type(.label).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(m.artist).type(.small).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                        Text(m.title).type(.label).lineLimit(1)
+                        Text(m.artist).type(.small).opacity(0.75).lineLimit(1)
                     }
+                    .foregroundStyle(on ? .white : Theme.ink)
                     Spacer()
-                    CircleButton(icon: "backward.fill", size: 26, help: "Previous") { model.media.sendAction(device.id, "previous") }
-                    CircleButton(icon: m.playing ? "pause.fill" : "play.fill", size: 30, kind: .primary, help: m.playing ? "Pause" : "Play") {
-                        model.media.sendAction(device.id, "playpause")
-                    }
-                    CircleButton(icon: "forward.fill", size: 26, help: "Next") { model.media.sendAction(device.id, "next") }
+                    CircleButton(icon: "backward", size: 28, kind: on ? .translucent : .sunken) { model.media.sendAction(device.id, "previous") }
+                    CircleButton(icon: m.playing ? "pause" : "play", size: 30, kind: on ? .onPrimary : .primary) { model.media.sendAction(device.id, "playpause") }
+                    CircleButton(icon: "forward", size: 28, kind: on ? .translucent : .sunken) { model.media.sendAction(device.id, "next") }
                 }
-                .disabled(!on)
             }
-            HStack(spacing: 0) {
-                ActionButton(icon: "dot.radiowaves.left.and.right", title: "Ping") { model.ping(device.id) }
-                ActionButton(icon: "location.magnifyingglass", title: "Find") { model.findPhone(device.id) }
-                ActionButton(icon: "doc.on.clipboard", title: "Clipboard", help: "Send clipboard") { model.sendClipboard(device.id) }
-                ActionButton(icon: "paperplane", title: "Files", help: "Send files") { model.pickAndSendFiles(device.id) }
+            HStack(spacing: 6) {
+                mini("dot.radiowaves.left.and.right", "Ping") { model.ping(device.id) }
+                mini("location.magnifyingglass", "Find") { model.findPhone(device.id) }
+                mini("doc.on.clipboard", "Clipboard") { model.sendClipboard(device.id) }
+                mini("paperplane", "Files") { model.pickAndSendFiles(device.id) }
             }
-            .padding(.horizontal, -8)
+            .padding(8)
+            .background(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(on ? Theme.primarySoft : Theme.surfaceSunken))
             .disabled(!on)
+            .opacity(on ? 1 : 0.5)
         }
+        .padding(14)
+        .card(on ? .primary : .surface, radius: Theme.rLG, shadow: false)
+    }
+
+    private func mini(_ icon: String, _ title: String, _ action: @escaping () -> Void) -> some View {
+        DayPill(icon: icon, label: title, onPrimaryBand: device.connected, width: nil, height: 52, action: action).help(title)
     }
 }

@@ -144,7 +144,7 @@ private const val SENTINEL = "​​"
 
 /** Live keyboard: every key goes straight to the computer. Modifier labels follow the peer's OS. */
 @Composable
-fun ColumnScope.KeyboardPane(peer: DeviceInfo?) {
+fun ColumnScope.KeyboardPane(peer: DeviceInfo?, inCard: Boolean = false) {
     val c = Orbit.colors
     val mods = remember { mutableStateListOf<String>() }
     var field by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(SENTINEL.length))) }
@@ -153,7 +153,12 @@ fun ColumnScope.KeyboardPane(peer: DeviceInfo?) {
     fun key(k: String) { InputSender.key(k, mods.toList()); if (mods.isNotEmpty()) mods.clear() }
     val win = isWindows(peer)
 
-    OrbitCard(Modifier.fillMaxWidth(), tone = Tone.Raised, padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+    // Already inside a card (live screen viewer): no second card around the field.
+    val typeBox: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
+        if (inCard) Column(Modifier.fillMaxWidth(), content = content)
+        else OrbitCard(Modifier.fillMaxWidth(), tone = Tone.Raised, padding = androidx.compose.foundation.layout.PaddingValues(16.dp), content = content)
+    }
+    typeBox {
         Text("Type here — every key goes straight to ${peer?.name ?: "your computer"}", color = c.inkMuted, style = OrbitType.caption)
         Spacer(Modifier.height(10.dp))
         BasicTextField(

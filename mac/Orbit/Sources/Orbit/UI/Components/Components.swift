@@ -2,32 +2,15 @@ import AppKit
 import OrbitCore
 import SwiftUI
 
-// Flat layout primitives (design/DESIGN.md → "Layout rules"). The page is one plane: sections
-// separated by whitespace and hairlines. Controls never sit in a track, tile or inner well.
-
-// MARK: - Hairline
-
-struct Hairline: View {
-    var vertical = false
-    var color: Color = Theme.line
-    var body: some View {
-        Rectangle().fill(color)
-            .frame(width: vertical ? 1 : nil, height: vertical ? nil : 1)
-    }
-}
-
 // MARK: - CircleButton
 
-/// `plain` has no fill (a soft wash on hover); `primary` / `danger` are filled and used for the
-/// one main control of a group (play, stop).
-enum CircleKind { case plain, primary, danger }
+enum CircleKind { case raised, primary, onPrimary, sunken, surface, danger, clear, translucent }
 
-/// Round icon button with an optional danger count badge / dot.
+/// Round button with a thin line icon and an optional danger count badge / dot.
 struct CircleButton: View {
     let icon: String
-    var size: CGFloat = 36
-    var kind: CircleKind = .plain
-    var tint: Color? = nil
+    var size: CGFloat = 48
+    var kind: CircleKind = .raised
     var badge: Int? = nil
     var dot = false
     var help: String? = nil
@@ -37,42 +20,48 @@ struct CircleButton: View {
 
     var body: some View {
         Button(action: action) {
-            CircleGlyph(icon: icon, size: size, kind: kind, tint: tint, hover: hover && enabled)
+            CircleGlyph(icon: icon, size: size, kind: kind, hover: hover)
                 .overlay(alignment: .topTrailing) { badgeView }
                 .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle(scale: 0.92))
-        .opacity(enabled ? 1 : 0.35)
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+        .buttonStyle(PressableStyle(scale: 0.93))
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
         .help(help ?? "")
     }
 
     @ViewBuilder private var badgeView: some View {
         if let badge, badge > 0 {
-            CountBadge(count: badge).offset(x: 5, y: -3)
+            CountBadge(count: badge).offset(x: 4, y: -4)
         } else if dot {
-            Circle().fill(Theme.danger).frame(width: 8, height: 8).offset(x: -size * 0.18, y: size * 0.18)
+            Circle().fill(Theme.danger).frame(width: 9, height: 9).offset(x: -size * 0.16, y: size * 0.16)
         }
     }
 }
 
+/// The visual of a circle button (also used inside Menus).
 struct CircleGlyph: View {
     let icon: String
-    var size: CGFloat = 36
-    var kind: CircleKind = .plain
-    var tint: Color? = nil
+    var size: CGFloat = 48
+    var kind: CircleKind = .raised
     var hover = false
 
     var body: some View {
+        let (bg, fg): (Color, Color) = switch kind {
+        case .raised: (Theme.surfaceRaised, Theme.ink)
+        case .primary: (Theme.primary, Theme.primaryInk)
+        case .onPrimary: (Theme.onPrimaryFill, Theme.onPrimaryIcon)
+        case .sunken: (Theme.surfaceSunken, Theme.ink)
+        case .surface: (Theme.surface, Theme.ink)
+        case .danger: (Theme.danger, .white)
+        case .clear: (Color.clear, Theme.ink)
+        case .translucent: (Color.white.opacity(0.2), .white)
+        }
         ZStack {
-            switch kind {
-            case .plain: Circle().fill(hover ? Theme.hover : .clear)
-            case .primary: Circle().fill(Theme.primary).brightness(hover ? 0.05 : 0)
-            case .danger: Circle().fill(Theme.danger).brightness(hover ? 0.05 : 0)
-            }
+            Circle().fill(bg).brightness(hover ? (kind == .primary || kind == .danger ? 0.05 : -0.025) : 0)
             Image(systemName: icon)
-                .font(.system(size: size * (kind == .plain ? 0.46 : 0.4), weight: .regular))
-                .foregroundStyle(kind == .plain ? (tint ?? Theme.ink) : .white)
+                .font(.system(size: size * 0.4, weight: .regular))
+                .foregroundStyle(fg)
         }
         .frame(width: size, height: size)
     }
@@ -85,203 +74,274 @@ struct CountBadge: View {
             .font(.outfit(10.5, .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
+            .frame(minWidth: 19, minHeight: 19)
             .background(Capsule().fill(Theme.danger))
     }
 }
 
-// MARK: - ActionButton
+// MARK: - IconTile
 
-/// A plain icon + label button sitting directly on its parent (no tile, no track).
-/// `stacked` puts the label under the icon (button groups); otherwise it's an inline row.
-struct ActionButton: View {
+/// Circle button with a label underneath (feature shortcut row).
+struct IconTile: View {
     let icon: String
     let title: String
-    var stacked = true
-    var tint: Color = Theme.ink
+    var selected = false
     var badge: Int? = nil
-    var help: String? = nil
+    var size: CGFloat = 58
+    var disabled = false
     let action: () -> Void
     @State private var hover = false
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if stacked {
-                    VStack(spacing: 6) {
-                        Image(systemName: icon).font(.system(size: 19, weight: .regular))
-                            .foregroundStyle(tint)
-                            .frame(width: 44, height: 36)
-                            .overlay(alignment: .topTrailing) {
-                                if let badge, badge > 0 { CountBadge(count: badge).offset(x: 2, y: -4) }
-                            }
-                        Text(title).type(.caption).foregroundStyle(hover ? Theme.ink : Theme.inkMuted)
-                            .lineLimit(1).minimumScaleFactor(0.85)
+            VStack(spacing: 9) {
+                CircleGlyph(icon: icon, size: size, kind: selected ? .primary : .raised, hover: hover)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge, badge > 0 { CountBadge(count: badge).offset(x: 3, y: -3) }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 8)
-                    .frame(minWidth: 72)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(hover && enabled ? Theme.hover : .clear))
-                } else {
-                    HStack(spacing: 8) {
-                        Image(systemName: icon).font(.system(size: 14, weight: .regular)).foregroundStyle(tint)
-                        Text(title).type(.label).foregroundStyle(Theme.ink).lineLimit(1)
-                        if let badge, badge > 0 { CountBadge(count: badge) }
-                    }
-                    .padding(.horizontal, 10).frame(height: 32)
-                    .background(Capsule().fill(hover && enabled ? Theme.hover : .clear))
-                }
+                    .shadow(color: Theme.cardShadow, radius: 10, y: 4)
+                Text(title)
+                    .type(.label)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
+            .frame(minWidth: size + 20)
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle(scale: 0.95))
-        .opacity(enabled ? 1 : 0.35)
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
-        .help(help ?? title)
+        .buttonStyle(PressableStyle(scale: 0.94))
+        .disabled(disabled)
+        .opacity(disabled ? 0.4 : 1)
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .help(title)
     }
 }
 
-// MARK: - Tag
+// MARK: - Chips
 
-/// Inline status: a colored dot (or icon) and a label. No fill.
-struct Tag: View {
+enum ChipKind { case accent, raised, primary, sunken, danger, success, onPrimary }
+
+struct StatusChip: View {
     let text: String
     var icon: String? = nil
-    var color: Color = Theme.inkMuted
-    var dot: Bool = false
-    var textColor: Color? = nil
+    var kind: ChipKind = .accent
+    var dot: Color? = nil
+    var compact = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            if dot { Circle().fill(color).frame(width: 7, height: 7) }
-            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(color) }
-            Text(text).type(.label).foregroundStyle(textColor ?? (dot ? Theme.inkMuted : color)).lineLimit(1)
+        let (bg, fg): (Color, Color) = switch kind {
+        case .accent: (Theme.accent, Theme.accentInk)
+        case .raised: (Theme.surfaceRaised, Theme.ink)
+        case .primary: (Theme.primary, Theme.primaryInk)
+        case .sunken: (Theme.surfaceSunken, Theme.ink)
+        case .danger: (Theme.danger.opacity(0.14), Theme.danger)
+        case .success: (Theme.success.opacity(0.16), Theme.success)
+        case .onPrimary: (Color.white.opacity(0.22), .white)
         }
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 7, height: 7) }
+            if let icon { Image(systemName: icon).font(.system(size: compact ? 10 : 11, weight: .semibold)) }
+            Text(text).font(.outfit(compact ? 11.5 : 13, .medium)).lineLimit(1)
+        }
+        .foregroundStyle(fg)
+        .padding(.horizontal, compact ? 9 : 12)
+        .frame(height: compact ? 24 : 30)
+        .background(Capsule().fill(bg))
         .fixedSize()
     }
 }
 
-// MARK: - ChoicePicker
+// MARK: - DayPill / SegmentPill
 
-/// Segmented choice without a track: plain labels, the selected one is a single filled pill.
-struct ChoicePicker<T: Hashable>: View {
-    let options: [(value: T, label: String)]
-    @Binding var selection: T
-    var icons: [String]? = nil
-    var help: String? = nil
-    @Namespace private var ns
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(Array(options.enumerated()), id: \.offset) { i, o in
-                ChoiceItem(label: o.label, icon: icons.flatMap { i < $0.count ? $0[i] : nil },
-                           selected: selection == o.value, ns: ns) {
-                    withAnimation(Theme.spring) { selection = o.value }
-                }
-            }
-        }
-        .help(help ?? "")
-    }
-}
-
-private struct ChoiceItem: View {
+/// Tall rounded pill with a small caption on top and a label below. Selected = primary.
+struct DayPill: View {
+    var top: String? = nil
+    var icon: String? = nil
     let label: String
-    let icon: String?
-    let selected: Bool
-    let ns: Namespace.ID
+    var selected = false
+    var onPrimaryBand = false
+    var width: CGFloat? = 58
+    var height: CGFloat = 70
     let action: () -> Void
     @State private var hover = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .medium)) }
-                if !label.isEmpty { Text(label).font(.orbit(.label)).lineLimit(1).fixedSize() }
+            VStack(spacing: 5) {
+                if let icon {
+                    Image(systemName: icon).font(.system(size: 17, weight: .regular)).frame(height: 20)
+                } else if let top {
+                    Text(top).font(.outfit(11.5, .regular)).opacity(0.75)
+                }
+                Text(label).font(.outfit(icon == nil ? 17 : 12.5, icon == nil ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(selected ? Theme.primaryInk : (hover ? Theme.ink : Theme.inkMuted))
-            .padding(.horizontal, label.isEmpty ? 9 : 12).frame(height: 30)
-            .background {
-                if selected { Capsule().fill(Theme.primary).matchedGeometryEffect(id: "sel", in: ns) }
-            }
+            .foregroundStyle(fg)
+            .frame(width: width, height: height)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .background(Capsule().fill(bg))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .onHover { hover = $0 }
+        .buttonStyle(PressableStyle(scale: 0.95))
+        .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hover = h } }
+        .animation(Theme.spring, value: selected)
+    }
+
+    private var bg: Color {
+        if onPrimaryBand { return selected || hover ? Color.white : Color.white.opacity(0.2) }
+        if selected { return Theme.primary }
+        return hover ? Theme.surfaceRaised : Theme.surfaceRaised.opacity(0.85)
+    }
+    private var fg: Color {
+        if onPrimaryBand { return selected || hover ? Theme.onPrimaryIcon : .white }
+        return selected ? Theme.primaryInk : Theme.ink
     }
 }
 
-// MARK: - Stats
+/// Row of segment pills inside a sunken well.
+struct SegmentPills<T: Hashable>: View {
+    let options: [(T, String, String?)]   // value, label, top caption / icon
+    @Binding var selection: T
+    var useIcons = false
+    var height: CGFloat = 58
 
-/// A plain number with a label: no tile. Lay several out in a `StatRow`.
-struct StatItem<Extra: View>: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                DayPill(top: useIcons ? nil : o.2, icon: useIcons ? o.2 : nil, label: o.1, selected: selection == o.0,
+                        width: nil, height: height) { withAnimation(Theme.spring) { selection = o.0 } }
+            }
+        }
+    }
+}
+
+/// Small horizontal segmented control: plain labels, the selected one a filled pill (no track).
+struct SegmentSwitch<T: Hashable>: View {
+    let options: [(T, String)]
+    @Binding var selection: T
+    @Namespace private var ns
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, o in
+                let sel = selection == o.0
+                Button { withAnimation(Theme.spring) { selection = o.0 } } label: {
+                    Text(o.1).font(.orbit(.label)).lineLimit(1).fixedSize()
+                        .foregroundStyle(sel ? Theme.primaryInk : Theme.ink)
+                        .padding(.horizontal, 14).frame(height: 32)
+                        .background {
+                            if sel { Capsule().fill(Theme.primary).matchedGeometryEffect(id: "thumb", in: ns) }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Floating dark/grey pill with two circles; the selected one is white (view toggle).
+struct FloatingSwitch: View {
+    let left: String
+    let right: String
+    @Binding var isLeft: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            knob(left, isLeft) { isLeft = true }
+            knob(right, !isLeft) { isLeft = false }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.dyn(0x9AA0B4, 0x3A3F52)))
+    }
+
+    private func knob(_ icon: String, _ on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button { withAnimation(Theme.spring) { tap() } } label: {
+            Image(systemName: icon).font(.system(size: 14, weight: on ? .semibold : .regular))
+                .foregroundStyle(on ? Theme.onPrimaryIcon : .white.opacity(0.9))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(on ? Color.white : .clear))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Icon circle (sunken)
+
+struct IconCircle: View {
+    let icon: String
+    var size: CGFloat = 40
+    var fill: Color = Theme.surfaceSunken
+    var tint: Color = Theme.ink
+    var body: some View {
+        ZStack {
+            Circle().fill(fill)
+            Image(systemName: icon).font(.system(size: size * 0.42, weight: .regular)).foregroundStyle(tint)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
+// MARK: - StatTile
+
+/// Square-ish surface card: icon circle top-left, value top-right, label at the bottom, optional
+/// visual in the middle and a danger count badge.
+struct StatTile<Visual: View>: View {
+    let icon: String
+    var value: String? = nil
     let label: String
-    let value: String
     var caption: String? = nil
-    var icon: String? = nil
-    var valueColor: Color = Theme.ink
+    var badge: Int? = nil
+    var tone: Tone = .surface
     var action: (() -> Void)? = nil
-    @ViewBuilder var extra: Extra
+    @ViewBuilder var visual: Visual
     @State private var hover = false
 
     var body: some View {
-        let content = VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                if let icon { Image(systemName: icon).font(.system(size: 12, weight: .medium)) }
-                Text(label).type(.label)
-                if action != nil {
-                    Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold)).opacity(hover ? 1 : 0)
+        let content = VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                IconCircle(icon: icon, size: 42, fill: tone == .primary ? .white.opacity(0.2) : Theme.surfaceSunken, tint: tone.ink)
+                Spacer(minLength: 8)
+                if let badge, badge > 0 {
+                    CountBadge(count: badge).scaleEffect(1.15).padding(.top, 4)
+                } else if let value {
+                    Text(value).type(.headline).foregroundStyle(tone.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        .contentTransition(.numericText()).padding(.top, 10)
                 }
             }
-            .foregroundStyle(Theme.inkMuted)
-            HStack(alignment: .lastTextBaseline, spacing: 10) {
-                Text(value).font(.outfit(26, .semibold)).tracking(-0.3).foregroundStyle(valueColor)
-                    .lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
-                extra
-            }
-            if let caption {
-                Text(caption).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+            visual
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).type(.headline).foregroundStyle(tone.ink).lineLimit(1)
+                if let caption { Text(caption).type(.caption).foregroundStyle(tone.muted).lineLimit(1) }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card(tone)
+        .scaleEffect(hover && action != nil ? 1.01 : 1)
+        .onHover { h in withAnimation(Theme.spring) { hover = h } }
 
         if let action {
-            Button(action: action) { content }
-                .buttonStyle(PressableStyle(scale: 0.98))
-                .onHover { hover = $0 }
+            Button(action: action) { content.contentShape(Rectangle()) }.buttonStyle(PressableStyle())
         } else {
             content
         }
     }
 }
 
-extension StatItem where Extra == EmptyView {
-    init(label: String, value: String, caption: String? = nil, icon: String? = nil, valueColor: Color = Theme.ink, action: (() -> Void)? = nil) {
-        self.init(label: label, value: value, caption: caption, icon: icon, valueColor: valueColor, action: action) { EmptyView() }
+extension StatTile where Visual == Color {
+    init(icon: String, value: String? = nil, label: String, caption: String? = nil, badge: Int? = nil, tone: Tone = .surface, action: (() -> Void)? = nil) {
+        self.init(icon: icon, value: value, label: label, caption: caption, badge: badge, tone: tone, action: action) { Color.clear }
     }
 }
 
-/// Stats in one row, separated by vertical hairlines.
-struct StatRow<Content: View>: View {
-    @ViewBuilder let content: Content
-    var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            Group(subviews: content) { subs in
-                ForEach(Array(subs.enumerated()), id: \.offset) { i, s in
-                    if i > 0 { Hairline(vertical: true).frame(height: 56).padding(.horizontal, 24) }
-                    s
-                }
-            }
-        }
-    }
-}
-
-/// Thin rounded vertical bars that grow in with a stagger (inline chart).
+/// Thin rounded vertical bars that grow in with a stagger.
 struct MiniBars: View {
     let values: [Double]          // 0…1
-    var colors: [Color] = []
-    var barWidth: CGFloat = 3
-    var spacing: CGFloat = 3
+    var colors: [Color] = []      // per bar; defaults to primary
+    var barWidth: CGFloat = 4
+    var spacing: CGFloat = 5
     @State private var shown = false
 
     var body: some View {
@@ -300,21 +360,6 @@ struct MiniBars: View {
     }
 }
 
-/// Four rising bars, `level` of them filled.
-struct SignalBars: View {
-    let level: Int
-    var height: CGFloat = 18
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 3) {
-            ForEach(0..<4) { i in
-                Capsule().fill(i < level ? Theme.primary : Theme.chartGrey)
-                    .frame(width: 4, height: height * CGFloat(i + 1) / 4)
-            }
-        }
-        .frame(height: height, alignment: .bottom)
-    }
-}
-
 // MARK: - ProgressRing
 
 struct ProgressRing<Center: View>: View {
@@ -322,7 +367,7 @@ struct ProgressRing<Center: View>: View {
     var size: CGFloat = 64
     var line: CGFloat = 5
     var tint: Color = Theme.primary
-    var track: Color = Theme.line
+    var track: Color = Theme.surfaceSunken
     @ViewBuilder var center: Center
 
     var body: some View {
@@ -340,46 +385,61 @@ struct ProgressRing<Center: View>: View {
 }
 
 extension ProgressRing where Center == EmptyView {
-    init(progress: Double, size: CGFloat = 64, line: CGFloat = 5, tint: Color = Theme.primary, track: Color = Theme.line) {
+    init(progress: Double, size: CGFloat = 64, line: CGFloat = 5, tint: Color = Theme.primary, track: Color = Theme.surfaceSunken) {
         self.init(progress: progress, size: size, line: line, tint: tint, track: track) { EmptyView() }
     }
 }
 
-/// Thin capsule progress bar.
-struct ProgressBar: View {
-    let value: Double
-    var tint: Color = Theme.primary
-    var height: CGFloat = 4
+/// "2/4"-style ring text.
+struct FractionText: View {
+    let a: Int
+    let b: Int
+    var size: CGFloat = 26
+    var color: Color = Theme.ink
     var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.line)
-                Capsule().fill(tint).frame(width: max(height, g.size.width * min(1, max(0, value))))
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text("\(a)").font(.outfit(size, .semibold))
+            Text("/\(b)").font(.outfit(size * 0.55, .medium)).foregroundStyle(color.opacity(0.6))
         }
-        .frame(height: height)
-        .animation(.easeOut(duration: 0.25), value: value)
+        .foregroundStyle(color)
     }
 }
 
 // MARK: - Lists
 
-/// A row on the page: plain leading glyph/avatar, title + caption, trailing controls.
-/// Rows are separated with `RowDivider`, never boxed.
+/// White rounded container holding ListRows separated by inset hairlines.
+struct ListContainer<Content: View>: View {
+    var tone: Tone = .surface
+    var padding: CGFloat = 8
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content) { subs in
+                ForEach(Array(subs.enumerated()), id: \.offset) { i, s in
+                    s
+                    if i < subs.count - 1 {
+                        Rectangle().fill(Theme.surfaceSunken).frame(height: 1).padding(.leading, 74).padding(.trailing, 18)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, padding)
+        .card(tone)
+    }
+}
+
 struct ListRow<Leading: View, Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
     var subtitleLines = 1
-    var hoverable = true
     @ViewBuilder var leading: Leading
     @ViewBuilder var trailing: Trailing
-    @State private var hover = false
 
     var body: some View {
         HStack(spacing: 14) {
-            leading.frame(width: 36)
+            leading.frame(width: 42)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).type(.row).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(title).type(.headline).foregroundStyle(Theme.ink).lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(subtitleLines)
                 }
@@ -387,49 +447,14 @@ struct ListRow<Leading: View, Trailing: View>: View {
             Spacer(minLength: 10)
             trailing
         }
-        .padding(.horizontal, 12).padding(.vertical, 11)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(hover && hoverable ? Theme.hover : .clear))
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .contentShape(Rectangle())
-        .onHover { hover = $0 }
     }
 }
 
 extension ListRow where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, subtitleLines: Int = 1, hoverable: Bool = true, @ViewBuilder leading: () -> Leading) {
-        self.init(title: title, subtitle: subtitle, subtitleLines: subtitleLines, hoverable: hoverable, leading: leading) { EmptyView() }
-    }
-}
-
-/// Inset hairline between list rows.
-struct RowDivider: View {
-    var inset: CGFloat = 62
-    var body: some View { Hairline().padding(.leading, inset).padding(.trailing, 12) }
-}
-
-/// Rows separated by inset hairlines.
-struct RowStack<Content: View>: View {
-    var inset: CGFloat = 62
-    @ViewBuilder let content: Content
-    var body: some View {
-        VStack(spacing: 0) {
-            Group(subviews: content) { subs in
-                ForEach(Array(subs.enumerated()), id: \.offset) { i, s in
-                    s
-                    if i < subs.count - 1 { RowDivider(inset: inset) }
-                }
-            }
-        }
-    }
-}
-
-/// A plain leading icon for list rows.
-struct RowIcon: View {
-    let icon: String
-    var tint: Color = Theme.ink
-    var size: CGFloat = 18
-    var body: some View {
-        Image(systemName: icon).font(.system(size: size, weight: .regular)).foregroundStyle(tint)
-            .frame(width: 36, height: 36)
+    init(title: String, subtitle: String? = nil, subtitleLines: Int = 1, @ViewBuilder leading: () -> Leading) {
+        self.init(title: title, subtitle: subtitle, subtitleLines: subtitleLines, leading: leading) { EmptyView() }
     }
 }
 
@@ -442,32 +467,32 @@ struct RoundCheck: View {
                 .background(Circle().fill(on ? Theme.primary : .clear))
             if on { Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white) }
         }
-        .frame(width: 22, height: 22)
+        .frame(width: 24, height: 24)
     }
 }
 
-// MARK: - Fields
+// MARK: - SearchField
 
 struct SearchField: View {
     @Binding var text: String
     var placeholder = "Search"
-    var height: CGFloat = 38
+    var height: CGFloat = 52
     var focus: FocusState<Bool>.Binding? = nil
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .regular)).foregroundStyle(Theme.inkMuted)
+        HStack(spacing: 12) {
+            Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .regular)).foregroundStyle(Theme.ink)
             field
             if !text.isEmpty {
                 Button { text = "" } label: {
-                    Image(systemName: "xmark.circle.fill").font(.system(size: 13)).foregroundStyle(Theme.inkFaint)
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.inkFaint)
                 }
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .frame(height: height)
-        .background(Capsule().fill(Theme.field))
+        .background(Capsule().fill(Theme.surfaceRaised))
     }
 
     @ViewBuilder private var field: some View {
@@ -479,48 +504,78 @@ struct SearchField: View {
     }
 }
 
-/// Pill text input.
+/// Pill text input (same look as the search field, no magnifier).
 struct PillField: View {
     let placeholder: String
     @Binding var text: String
     var icon: String? = nil
     var mono = false
+    var fill: Color = Theme.surfaceRaised
     var onSubmit: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
-            if let icon { Image(systemName: icon).font(.system(size: 14)).foregroundStyle(Theme.inkMuted) }
+            if let icon { Image(systemName: icon).font(.system(size: 15)).foregroundStyle(Theme.inkMuted) }
             TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Theme.inkFaint))
                 .textFieldStyle(.plain)
-                .font(mono ? .system(size: 13, design: .monospaced) : .orbit(.body))
+                .font(mono ? .system(size: 14, design: .monospaced) : .orbit(.body))
                 .foregroundStyle(Theme.ink)
                 .onSubmit(onSubmit)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
-        .background(Capsule().fill(Theme.field))
+        .padding(.horizontal, 18)
+        .frame(height: 46)
+        .background(Capsule().fill(fill))
     }
 }
 
-// MARK: - Headers
+// MARK: - TopBar
 
-/// Page header: big title + caption on the left, actions on the right.
-struct PageHeader<Trailing: View>: View {
+/// Back circle on the left, centered headline title (+ caption), action circles on the right.
+struct TopBar<Trailing: View>: View {
     let title: String
     var subtitle: String? = nil
+    var onPrimary = false
     var back: (() -> Void)? = nil
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            if let back {
-                CircleButton(icon: "chevron.left", size: 36, help: "Back", action: back).padding(.leading, -8)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).type(.display).foregroundStyle(Theme.ink).lineLimit(1)
+        ZStack {
+            VStack(spacing: 2) {
+                Text(title).type(.headline).foregroundStyle(onPrimary ? .white : Theme.ink).lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).type(.body).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                    Text(subtitle).type(.caption).foregroundStyle(onPrimary ? .white.opacity(0.75) : Theme.inkMuted).lineLimit(1)
                 }
+            }
+            .padding(.horizontal, 130)
+            HStack(spacing: 10) {
+                if let back {
+                    CircleButton(icon: "arrow.left", size: 48, kind: onPrimary ? .onPrimary : .raised, help: "Back", action: back)
+                }
+                Spacer()
+                trailing
+            }
+        }
+        .frame(height: 52)
+    }
+}
+
+extension TopBar where Trailing == EmptyView {
+    init(title: String, subtitle: String? = nil, onPrimary: Bool = false, back: (() -> Void)? = nil) {
+        self.init(title: title, subtitle: subtitle, onPrimary: onPrimary, back: back) { EmptyView() }
+    }
+}
+
+/// Section-level header: big title + caption on the left, actions on the right.
+struct ScreenHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).type(.display).foregroundStyle(Theme.ink)
+                if let subtitle { Text(subtitle).type(.body).foregroundStyle(Theme.inkMuted).lineLimit(1) }
             }
             Spacer(minLength: 16)
             trailing
@@ -528,34 +583,38 @@ struct PageHeader<Trailing: View>: View {
     }
 }
 
-extension PageHeader where Trailing == EmptyView {
-    init(title: String, subtitle: String? = nil, back: (() -> Void)? = nil) {
-        self.init(title: title, subtitle: subtitle, back: back) { EmptyView() }
+extension ScreenHeader where Trailing == EmptyView {
+    init(title: String, subtitle: String? = nil) {
+        self.init(title: title, subtitle: subtitle) { EmptyView() }
     }
 }
 
-/// Section: title (+ caption) with optional trailing control, then the content, no container.
-struct FlatSection<Trailing: View, Content: View>: View {
-    let title: String
-    var caption: String? = nil
-    var spacing: CGFloat = 12
+// MARK: - Greeting header
+
+struct GreetingHeader<Trailing: View>: View {
+    let symbol: String
+    let caption: String
+    let name: String
     @ViewBuilder var trailing: Trailing
-    @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            SectionTitle(title: title, caption: caption) { trailing }
-            content
+        HStack(spacing: 14) {
+            ZStack {
+                Circle().fill(Theme.primary)
+                Image(systemName: symbol).font(.system(size: 22, weight: .regular)).foregroundStyle(.white)
+            }
+            .frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(caption).type(.body).foregroundStyle(Theme.inkMuted)
+                Text(name).type(.title1).foregroundStyle(Theme.ink).lineLimit(1)
+            }
+            Spacer(minLength: 16)
+            trailing
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-extension FlatSection where Trailing == EmptyView {
-    init(_ title: String, caption: String? = nil, spacing: CGFloat = 12, @ViewBuilder content: () -> Content) {
-        self.init(title: title, caption: caption, spacing: spacing, trailing: { EmptyView() }, content: content)
-    }
-}
+// MARK: - Section title
 
 struct SectionTitle<Trailing: View>: View {
     let title: String
@@ -564,11 +623,10 @@ struct SectionTitle<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(title).type(.title2).foregroundStyle(Theme.ink)
-            if let caption { Text(caption).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1) }
-            Spacer(minLength: 8)
+            if let caption { Text(caption).type(.caption).foregroundStyle(Theme.inkMuted) }
+            Spacer()
             trailing
         }
-        .frame(minHeight: 30)
     }
 }
 
@@ -580,17 +638,15 @@ extension SectionTitle where Trailing == EmptyView {
 struct LinkButton: View {
     let title: String
     var icon = "arrow.right"
+    var onPrimary = false
     let action: () -> Void
-    @State private var hover = false
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) { Text(title); Image(systemName: icon).font(.system(size: 10, weight: .semibold)) }
+            HStack(spacing: 5) { Text(title); Image(systemName: icon).font(.system(size: 11, weight: .semibold)) }
                 .font(.orbit(.label))
-                .foregroundStyle(Theme.primary)
-                .opacity(hover ? 0.75 : 1)
+                .foregroundStyle(onPrimary ? .white : Theme.primary)
         }
         .buttonStyle(.plain)
-        .onHover { hover = $0 }
     }
 }
 
@@ -605,9 +661,9 @@ struct EmptyState: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 40, weight: .ultraLight)).foregroundStyle(Theme.primary)
-                .padding(.bottom, 4)
+        VStack(spacing: 14) {
+            IconCircle(icon: icon, size: 84, fill: Theme.surfaceRaised, tint: Theme.primary)
+                .shadow(color: Theme.cardShadow, radius: 12, y: 6)
             Text(title).type(.title2).foregroundStyle(Theme.ink)
             Text(text).type(.body).foregroundStyle(Theme.inkMuted).multilineTextAlignment(.center).frame(maxWidth: 420)
             if let actionTitle, let action {
@@ -615,7 +671,7 @@ struct EmptyState: View {
                     if let actionIcon { Label(actionTitle, systemImage: actionIcon) } else { Text(actionTitle) }
                 }
                 .buttonStyle(.pill(.primary))
-                .padding(.top, 6)
+                .padding(.top, 4)
             }
         }
         .padding(32)
@@ -625,40 +681,35 @@ struct EmptyState: View {
 
 // MARK: - Slider
 
-/// Thin slider: hairline track, primary fill, white knob. Commits on release.
-struct FlatSlider: View {
-    let value: Double
-    var range: ClosedRange<Double> = 0...100
+/// Pill slider: sunken track, primary fill, white knob. Commits on release.
+struct PillSlider: View {
+    let value: Double          // 0…100
     var tint: Color = Theme.primary
-    var onChange: ((Double) -> Void)? = nil
+    var track: Color = Theme.surfaceSunken
+    var height: CGFloat = 8
     let commit: (Double) -> Void
     @State private var local: Double?
 
     var body: some View {
         GeometryReader { g in
-            let span = max(0.0001, range.upperBound - range.lowerBound)
-            let v = ((local ?? value) - range.lowerBound) / span
-            let knob: CGFloat = 16
+            let v = (local ?? value) / 100
+            let knob: CGFloat = 20
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.line).frame(height: 4)
-                Capsule().fill(tint).frame(width: max(4, (g.size.width - knob) * v + knob / 2), height: 4)
+                Capsule().fill(track).frame(height: height)
+                Capsule().fill(tint).frame(width: max(height, (g.size.width - knob) * v + knob / 2), height: height)
                 Circle().fill(Color.white)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 1)
-                    .overlay(Circle().strokeBorder(Theme.lineStrong, lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+                    .overlay(Circle().strokeBorder(tint.opacity(0.25), lineWidth: 1))
                     .frame(width: knob, height: knob)
                     .offset(x: (g.size.width - knob) * v)
             }
             .frame(height: g.size.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { d in
-                    let f = max(0, min(1, Double((d.location.x - knob / 2) / max(1, g.size.width - knob))))
-                    local = (range.lowerBound + f * span).rounded()
-                    if let l = local { onChange?(l) }
-                }
-                .onEnded { _ in if let l = local { commit(l) }; local = nil })
+                .onChanged { d in local = max(0, min(100, Double((d.location.x - knob / 2) / max(1, g.size.width - knob)) * 100)) }
+                .onEnded { _ in if let l = local { commit(l.rounded()) }; local = nil })
         }
-        .frame(height: 20)
+        .frame(height: 22)
     }
 }
 
@@ -706,54 +757,57 @@ enum MenuBarGlyph {
     }()
 }
 
-// MARK: - Drop zone
+// MARK: - Drop overlay
 
 /// Dashed outline shown while files hover over a drop target.
 struct DropHighlight: View {
     let text: String
+    var onPrimary = false
     var radius: CGFloat = Theme.rLG
     var body: some View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
-            .strokeBorder(Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
-            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.page.opacity(0.92)))
+            .strokeBorder(onPrimary ? Color.white : Theme.primary, style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
+            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill((onPrimary ? Color.white : Theme.primary).opacity(0.1)))
             .overlay(
                 Label(text, systemImage: "arrow.down.doc")
                     .font(.orbit(.headline))
-                    .foregroundStyle(Theme.primary)
+                    .foregroundStyle(onPrimary ? Theme.onPrimaryIcon : Theme.primaryInk)
+                    .padding(.horizontal, 18).frame(height: 40)
+                    .background(Capsule().fill(onPrimary ? Color.white : Theme.primary))
             )
             .allowsHitTesting(false)
     }
 }
 
-// MARK: - Page scaffold
+// MARK: - Screen scaffold
 
-/// Standard page: header (big title + actions), then content, centered with a max width.
-struct Page<Trailing: View, Content: View>: View {
+/// Standard section layout: header (big title + actions), then content, centered with a max width.
+struct ScreenScaffold<Trailing: View, Content: View>: View {
     let title: String
     var subtitle: String? = nil
-    var maxWidth: CGFloat = 1320
+    var maxWidth: CGFloat = 1480
     var scrolls = false
-    var back: (() -> Void)? = nil
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            PageHeader(title: title, subtitle: subtitle, back: back) { trailing }
-                .padding(.horizontal, Theme.pagePad)
+        VStack(alignment: .leading, spacing: 14) {
+            ScreenHeader(title: title, subtitle: subtitle) { trailing }
+                .padding(.horizontal, 32)
             if scrolls {
+                // Horizontal padding lives inside the scroll view so card shadows aren't clipped.
                 ScrollView(showsIndicators: false) {
                     content
                         .frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.horizontal, Theme.pagePad).padding(.bottom, 40)
+                        .padding(.horizontal, 32).padding(.top, 8).padding(.bottom, 32)
                 }
             } else {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(.horizontal, Theme.pagePad).padding(.bottom, 32)
+                    .padding(.horizontal, 32).padding(.top, 8).padding(.bottom, 28)
             }
         }
-        .padding(.top, 34)
-        .frame(maxWidth: maxWidth + Theme.pagePad * 2)
+        .padding(.top, 26)
+        .frame(maxWidth: maxWidth + 64)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

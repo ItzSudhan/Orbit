@@ -251,8 +251,8 @@ fun UpdateSheetHost() {
                 return@Column
             }
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 320.dp).clip(RoundedCornerShape(OrbitShapes.md)).background(c.surfaceSunken)
-                    .verticalScroll(rememberScrollState()).padding(16.dp),
+                // Notes sit straight on the sheet: their code blocks are the only boxes (no box in a box in a sheet).
+                Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 4.dp),
             ) {
                 Text("What's new", style = OrbitType.label, color = c.inkMuted)
                 Spacer(Modifier.height(8.dp))

@@ -6,26 +6,23 @@ struct TransfersScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Page(title: "Transfers", subtitle: subtitle, maxWidth: 1100, scrolls: true) {
-            CircleButton(icon: "folder", size: 38, help: "Open downloads folder") { NSWorkspace.shared.open(URL(fileURLWithPath: model.settings.downloadDir)) }
+        ScreenScaffold(title: "Transfers", subtitle: subtitle, scrolls: true) {
+            CircleButton(icon: "folder", help: "Open downloads folder") { NSWorkspace.shared.open(URL(fileURLWithPath: model.settings.downloadDir)) }
             Button { model.clearFinishedTransfers() } label: { Label("Clear finished", systemImage: "sparkles") }
-                .buttonStyle(.pill(.secondary))
+                .buttonStyle(.pill)
                 .disabled(model.transfers.values.allSatisfy(\.isActive))
         } content: {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
                 if let d = model.primaryDevice, d.paired { DropBand(device: d) }
                 if model.transfers.isEmpty {
                     EmptyState(icon: "arrow.up.arrow.down", title: "No transfers yet",
                                text: "Drop files on a device, use Finder → Services → Send to Phone with Orbit, or drag onto the Dock icon.")
-                        .frame(height: 320)
+                        .frame(height: 360)
                 } else {
-                    FlatSection("History", caption: "\(model.transfers.count)") {
-                        RowStack(inset: 64) {
-                            ForEach(model.sortedTransfers) { item in
-                                TransferRow(item: item)
-                            }
+                    ListContainer {
+                        ForEach(model.sortedTransfers) { item in
+                            TransferRow(item: item)
                         }
-                        .padding(.horizontal, -12)
                     }
                     .animation(Theme.spring, value: model.sortedTransfers.map(\.id))
                 }
@@ -41,7 +38,7 @@ struct TransfersScreen: View {
     }
 }
 
-/// Dashed drop zone: "Drop files to send to Pixel 9". An outline, not a filled box.
+/// Primary drop band: "Drop files to send to Pixel 9".
 struct DropBand: View {
     @Environment(AppModel.self) private var model
     let device: DeviceInfo
@@ -49,25 +46,23 @@ struct DropBand: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            Image(systemName: targeted ? "arrow.down.doc" : "paperplane").font(.system(size: 26, weight: .light))
-                .foregroundStyle(Theme.primary).frame(width: 40)
+            CircleGlyph(icon: targeted ? "arrow.down.doc" : "paperplane", size: 56, kind: .onPrimary)
             VStack(alignment: .leading, spacing: 2) {
-                Text(targeted ? "Release to send" : "Send to \(device.name)").type(.title2).foregroundStyle(Theme.ink)
-                Text("Drop files here, or choose them.").type(.body).foregroundStyle(Theme.inkMuted)
+                Text(targeted ? "Release to send" : "Send to \(device.name)").type(.title2).foregroundStyle(.white)
+                Text("Drop files anywhere on this card, or choose them.").type(.body).foregroundStyle(.white.opacity(0.75))
             }
             Spacer()
             Button { model.pickAndSendFiles(device.id) } label: { Label("Choose files", systemImage: "plus") }
-                .buttonStyle(.pill(.primary))
+                .buttonStyle(.pill(.onPrimary))
         }
-        .padding(.horizontal, 24).padding(.vertical, 22)
-        .background(
-            RoundedRectangle(cornerRadius: Theme.rLG, style: .continuous)
-                .strokeBorder(targeted ? Theme.primary : Theme.lineStrong, style: StrokeStyle(lineWidth: targeted ? 2 : 1.5, dash: [7, 6]))
-        )
+        .padding(22)
+        .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.primary))
+        .overlay { if targeted { DropHighlight(text: "Drop", onPrimary: true, radius: Theme.rXL).padding(6) } }
+        .scaleEffect(targeted ? 1.01 : 1)
         .animation(Theme.spring, value: targeted)
         .dropDestination(for: URL.self) { urls, _ in model.sendFiles(urls, to: device.id); return true } isTargeted: { targeted = $0 }
         .disabled(!device.connected)
-        .opacity(device.connected ? 1 : 0.55)
+        .opacity(device.connected ? 1 : 0.6)
     }
 }
 
@@ -79,40 +74,47 @@ struct TransferRow: View {
     var body: some View {
         let t = item.info
         HStack(spacing: compact ? 10 : 14) {
-            ProgressRing(progress: item.isActive ? item.progress : (t.state == .completed ? 1 : 0), size: compact ? 30 : 36, line: compact ? 2.5 : 3, tint: color) {
+            ProgressRing(progress: item.isActive ? item.progress : (t.state == .completed ? 1 : 0), size: compact ? 34 : 42, line: compact ? 3 : 3.5, tint: color) {
                 Image(systemName: icon).font(.system(size: compact ? 12 : 15, weight: .regular)).foregroundStyle(color)
             }
-            .frame(width: compact ? 30 : 36)
+            .frame(width: compact ? 34 : 42)
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.name).font(compact ? .orbit(.label) : .orbit(.row)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
+                Text(t.name).font(compact ? .orbit(.label) : .orbit(.headline)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
                 Text(detail).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                 if item.isActive && !compact {
-                    ProgressBar(value: item.progress, tint: color).padding(.top, 5)
+                    GeometryReader { g in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Theme.surfaceSunken)
+                            Capsule().fill(color).frame(width: max(4, g.size.width * item.progress))
+                        }
+                    }
+                    .frame(height: 5).padding(.top, 4)
+                    .animation(.easeOut(duration: 0.3), value: item.progress)
                 }
             }
             Spacer(minLength: 8)
             actions
         }
-        .padding(.horizontal, compact ? 6 : 12).padding(.vertical, compact ? 7 : 13)
+        .padding(.horizontal, compact ? 6 : 16).padding(.vertical, compact ? 6 : 12)
     }
 
     @ViewBuilder private var actions: some View {
         let t = item.info
         HStack(spacing: 8) {
             if t.direction == .incoming && t.state == .pending {
-                Button("Decline") { model.rejectTransfer(t.id) }.buttonStyle(.pill(.secondary, compact: true))
+                Button("Decline") { model.rejectTransfer(t.id) }.buttonStyle(.pill(.sunken, compact: true))
                 Button("Accept") { model.acceptTransfer(t.id) }.buttonStyle(.pill(.primary, compact: true))
             } else if item.isActive {
-                CircleButton(icon: "xmark", size: compact ? 28 : 32, help: "Cancel") { model.cancelTransfer(t.id) }
+                CircleButton(icon: "xmark", size: compact ? 30 : 38, kind: .sunken, help: "Cancel") { model.cancelTransfer(t.id) }
             } else if t.state == .completed, let p = t.path {
-                CircleButton(icon: "magnifyingglass", size: compact ? 28 : 32, help: "Reveal in Finder") {
+                CircleButton(icon: "magnifyingglass", size: compact ? 30 : 38, kind: .sunken, help: "Reveal in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)])
                 }
                 if t.direction == .incoming && !compact {
-                    CircleButton(icon: "arrow.up.forward.app", size: 32, help: "Open") { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
+                    CircleButton(icon: "arrow.up.forward.app", size: 38, kind: .sunken, help: "Open") { NSWorkspace.shared.open(URL(fileURLWithPath: p)) }
                 }
             } else if !compact {
-                Tag(text: stateLabel, color: t.state == .failed ? Theme.danger : Theme.inkMuted)
+                StatusChip(text: stateLabel, kind: t.state == .failed ? .danger : .sunken, compact: true)
             }
         }
     }

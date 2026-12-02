@@ -214,11 +214,8 @@ fun HeroCard(
                 }
             }
             if (band != null) {
-                Column(
-                    Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                        .clip(RoundedCornerShape(OrbitShapes.lg)).background(c.primaryInk.copy(alpha = 0.12f))
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                ) {
+                // No panel behind the band: the pills sit straight on the hero (two levels, not three).
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 18.dp)) {
                     if (bandLabel != null) {
                         Text(bandLabel, style = OrbitType.label, color = c.primaryInk.copy(alpha = 0.85f), modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
                     }
@@ -355,7 +352,7 @@ fun DayPill(
     }
 }
 
-/** Row of equal-width DayPills inside a sunken track (segmented choice). */
+/** Row of equal-width DayPills (segmented choice). No track behind them: selected = primary, others raised. */
 @Composable
 fun SegmentPills(
     options: List<Pair<String?, String>>,
@@ -363,10 +360,11 @@ fun SegmentPills(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     height: Dp = 60.dp,
+    unselectedColor: Color = Orbit.colors.surfaceRaised,
 ) {
-    Row(modifier.fillMaxWidth().background(Orbit.colors.surfaceSunken, CircleShape).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { i, (top, main) ->
-            DayPill(top, main, i == selected, { onSelect(i) }, Modifier.weight(1f), unselectedColor = Color.Transparent, height = height, mainStyle = OrbitType.label.copy(fontWeight = FontWeight.SemiBold))
+            DayPill(top, main, i == selected, { onSelect(i) }, Modifier.weight(1f), unselectedColor = unselectedColor, height = height, mainStyle = OrbitType.label.copy(fontWeight = FontWeight.SemiBold))
         }
     }
 }

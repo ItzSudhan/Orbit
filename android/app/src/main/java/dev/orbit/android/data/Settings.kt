@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -41,6 +42,10 @@ data class OrbitSettings(
     val smsSync: Boolean = true,
     /** Check GitHub Releases for a newer Orbit (on open, at most every 6 h, plus a daily job). */
     val autoUpdateCheck: Boolean = true,
+    /** Live screen viewer: resolution (480 / 720 / 1080, 0 = native), frame rate and JPEG quality. */
+    val streamResolution: Int = 1080,
+    val streamFps: Int = 15,
+    val streamQuality: Int = 60,
 )
 
 class SettingsStore(private val context: Context) {
@@ -63,6 +68,9 @@ class SettingsStore(private val context: Context) {
         val remote = booleanPreferencesKey("remote_control")
         val sms = booleanPreferencesKey("sms_sync")
         val autoUpdate = booleanPreferencesKey("auto_update_check")
+        val streamRes = intPreferencesKey("stream_resolution")
+        val streamFps = intPreferencesKey("stream_fps")
+        val streamQuality = intPreferencesKey("stream_quality")
     }
 
     val defaultName: String = runCatching {
@@ -89,6 +97,9 @@ class SettingsStore(private val context: Context) {
             remoteControl = p[K.remote] ?: true,
             smsSync = p[K.sms] ?: true,
             autoUpdateCheck = p[K.autoUpdate] ?: true,
+            streamResolution = p[K.streamRes] ?: 1080,
+            streamFps = p[K.streamFps] ?: 15,
+            streamQuality = p[K.streamQuality] ?: 60,
         )
     }
 
@@ -115,6 +126,9 @@ class SettingsStore(private val context: Context) {
                 remoteControl = p[K.remote] ?: true,
                 smsSync = p[K.sms] ?: true,
             autoUpdateCheck = p[K.autoUpdate] ?: true,
+                streamResolution = p[K.streamRes] ?: 1080,
+                streamFps = p[K.streamFps] ?: 15,
+                streamQuality = p[K.streamQuality] ?: 60,
             )
             val n = transform(cur)
             p[K.name] = n.deviceName
@@ -135,6 +149,9 @@ class SettingsStore(private val context: Context) {
             p[K.remote] = n.remoteControl
             p[K.sms] = n.smsSync
             p[K.autoUpdate] = n.autoUpdateCheck
+            p[K.streamRes] = n.streamResolution
+            p[K.streamFps] = n.streamFps
+            p[K.streamQuality] = n.streamQuality
         }
     }
 }

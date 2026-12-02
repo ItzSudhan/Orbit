@@ -2,9 +2,9 @@ import AppKit
 import OrbitCore
 import SwiftUI
 
-/// Live phone screen. The stream is drawn as large as the page allows with nothing on top of it:
-/// the title, live indicator and stats sit in the bar above, the nav keys in a plain rail beside it,
-/// and stream + phone settings in a hideable side panel separated by a hairline.
+/// Live phone screen: the stream on a primary stage card, as large as the window allows, with the
+/// TopBar (and "● 11:45" live chip) above it and the nav keys as a rail beside it, so nothing
+/// covers the phone's screen. The right panel (stream settings + phone controls) can be hidden.
 struct PhoneScreen: View {
     @Environment(AppModel.self) private var model
     @AppStorage("orbit.phoneScreen.showPanel") private var showPanel = true
@@ -13,138 +13,111 @@ struct PhoneScreen: View {
         let p = model.phone
         Group {
             if let d = model.primaryDevice, d.connected {
-                HStack(spacing: 0) {
-                    VStack(spacing: 0) {
-                        bar(d).padding(.horizontal, 32).padding(.top, 30).padding(.bottom, 8)
-                        LiveView(deviceId: d.id)
-                            .padding(.horizontal, 32).padding(.top, 16).padding(.bottom, 28)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HStack(alignment: .top, spacing: Theme.gap) {
+                    stage(d)
                     if showPanel {
-                        Hairline(vertical: true)
-                        PhoneSettingsPanel(device: d)
-                            .frame(width: 330)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                    VStack(spacing: Theme.gap) {
+                        qualityCard
+                        ScrollView(showsIndicators: false) {
+                            // Inner padding keeps the card shadow from being clipped by the scroll view.
+                            PhoneControlsCard(device: d, full: true).padding(22).card(.surface)
+                                .padding(.horizontal, 14).padding(.bottom, 24)
+                        }
+                        .padding(.horizontal, -14)
+                    }
+                    .frame(width: 360)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
+                .padding(.top, 22).padding(.horizontal, 28).padding(.bottom, 26)
                 .onDisappear { if p.streaming { p.stopStream(d.id) } }
                 .onAppear { model.send(d.id, "system.volume.request", [:]) }
             } else {
-                Page(title: "Phone screen", subtitle: "See and control your phone from the Mac") {
+                ScreenScaffold(title: "Phone screen", subtitle: "See and control your phone from the Mac") {
                     EmptyView()
                 } content: {
                     EmptyState(icon: "iphone.gen3", title: "Phone not connected",
-                               text: "Connect your phone to see its screen live and control it with your mouse and keyboard.")
+                               text: "Connect your phone to see its screen live and control it with your mouse and keyboard.").card(.surface)
                 }
             }
         }
     }
 
-    private var stats: String {
+    private var subtitle: String {
         let p = model.phone
         if p.streaming && p.fps > 0 { return "\(Int(p.frameSize.width))×\(Int(p.frameSize.height)) · \(Int(p.fps.rounded())) fps" }
         if p.streaming { return "Waiting for the first frame…" }
         return "Click to tap · drag to swipe · type to enter text"
     }
 
-    private func bar(_ d: DeviceInfo) -> some View {
+    private func stage(_ d: DeviceInfo) -> some View {
         let p = model.phone
-        return HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(d.name).type(.title1).foregroundStyle(Theme.ink).lineLimit(1)
-                    if p.streaming { LiveChip(since: p.streamStartedAt) }
+        return VStack(spacing: 16) {
+            TopBar(title: d.name, subtitle: subtitle, onPrimary: true, back: { withAnimation(Theme.spring) { model.section = .orbit } }) {
+                if p.streaming { LiveChip(since: p.streamStartedAt) }
+                CircleButton(icon: "camera.viewfinder", size: 48, kind: .onPrimary, help: "Phone screenshot") { p.requestScreenshot(d.id) }
+                CircleButton(icon: showPanel ? "sidebar.trailing" : "sidebar.right", size: 48, kind: .onPrimary,
+                             help: showPanel ? "Hide side panel" : "Show side panel") {
+                    withAnimation(Theme.spring) { showPanel.toggle() }
                 }
-                Text(stats).type(.caption).foregroundStyle(Theme.inkMuted).monospacedDigit().lineLimit(1)
             }
-            Spacer(minLength: 16)
-            CircleButton(icon: "camera.viewfinder", size: 36, help: "Phone screenshot") { p.requestScreenshot(d.id) }
-            Button {
-                p.streaming ? p.stopStream(d.id) : p.startStream(d.id)
-            } label: {
-                Label(p.streaming ? "Stop" : "Start", systemImage: p.streaming ? "stop.fill" : "play.fill")
-            }
-            .buttonStyle(.pill(p.streaming ? .secondary : .primary))
-            .help(p.streaming ? "Stop live view" : "Start live view")
-            CircleButton(icon: "sidebar.trailing", size: 36, tint: showPanel ? Theme.primary : Theme.ink,
-                         help: showPanel ? "Hide settings panel" : "Show settings panel") {
-                withAnimation(Theme.spring) { showPanel.toggle() }
-            }
+            LiveView(deviceId: d.id)
         }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.primary))
     }
-}
 
-/// Stream and phone settings, flat: labelled choices and sliders separated by hairlines.
-struct PhoneSettingsPanel: View {
-    @Environment(AppModel.self) private var model
-    let device: DeviceInfo
-    @State private var quality: Double?
-
-    var body: some View {
+    /// Stream settings. Changes apply to a running stream instantly (`screen.stream.config`).
+    private var qualityCard: some View {
         @Bindable var p = model.phone
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Stream").type(.title2).foregroundStyle(Theme.ink)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Stream").type(.headline)
+                Spacer()
                 Text(p.streaming ? "Changes apply instantly" : "Used when live view starts").type(.caption).foregroundStyle(Theme.inkMuted)
-                    .padding(.top, 2)
-                setting("Resolution", value: p.streamWidth == 0 ? "Native" : "\(p.streamWidth) px wide") {
-                    ChoicePicker(options: PhoneController.widthOptions.map { ($0.value, $0.label) }, selection: $p.streamWidth)
-                }
-                .padding(.top, 22)
-                setting("Frame rate", value: p.streaming && p.fps > 0 ? "\(Int(p.fps.rounded())) of \(p.streamFps) fps" : "\(p.streamFps) fps") {
-                    ChoicePicker(options: PhoneController.fpsOptions.map { ($0, "\($0)") }, selection: $p.streamFps)
-                }
-                .padding(.top, 20)
-                setting("Image quality", value: "\(Int(quality ?? Double(p.streamQuality)))%") {
-                    FlatSlider(value: Double(p.streamQuality), range: 10...95, onChange: { quality = $0 }) {
-                        p.streamQuality = Int($0)
-                        quality = nil
-                    }
-                    .padding(.top, 2)
-                    HStack {
-                        Text("Smaller").type(.small); Spacer(); Text("Sharper").type(.small)
-                    }
-                    .foregroundStyle(Theme.inkFaint)
-                }
-                .padding(.top, 20)
-
-                Hairline().padding(.vertical, 28)
-
-                Text("Phone").type(.title2).foregroundStyle(Theme.ink).padding(.bottom, 18)
-                PhoneControls(device: device, full: true)
             }
-            .padding(.horizontal, 28).padding(.top, 34).padding(.bottom, 32)
+            setting("Resolution", p.streamWidth == 0 ? "Native" : "\(p.streamWidth) px wide") {
+                SegmentSwitch(options: PhoneController.widthOptions.map { ($0.value, $0.label) }, selection: $p.streamWidth)
+            }
+            setting("Frame rate", p.streaming && p.fps > 0 ? "\(Int(p.fps.rounded())) of \(p.streamFps) fps" : "\(p.streamFps) fps") {
+                SegmentSwitch(options: PhoneController.fpsOptions.map { ($0, "\($0)") }, selection: $p.streamFps)
+            }
+            setting("Image quality", "\(p.streamQuality)%") {
+                PillSlider(value: Double(p.streamQuality - 10) / 85 * 100) { p.streamQuality = 10 + Int(($0 / 100 * 85).rounded()) }
+            }
         }
+        .padding(20)
+        .card(.surface)
     }
 
-    private func setting<C: View>(_ label: String, value: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label).type(.label).foregroundStyle(Theme.ink)
+    private func setting<C: View>(_ title: String, _ value: String, @ViewBuilder _ control: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).type(.label).foregroundStyle(Theme.ink)
                 Spacer()
                 Text(value).type(.caption).foregroundStyle(Theme.inkMuted).monospacedDigit()
             }
-            content()
+            control()
         }
     }
 }
 
 /// The stream, sized to fill the available height (or width for a landscape phone), with the
-/// nav rail next to it. Nothing is drawn on top of the video.
+/// nav-keys rail beside it. Nothing is drawn on top of the video.
 struct LiveView: View {
     @Environment(AppModel.self) private var model
     let deviceId: String
 
-    private static let corner: CGFloat = 22
-    private static let gap: CGFloat = 20
-    static let frameColor = Color.hex(0x0D0F15)
+    private static let corner: CGFloat = 24
+    private static let gap: CGFloat = 16
 
     var body: some View {
         let p = model.phone
         GeometryReader { geo in
             let aspect = p.frameSize.width > 0 ? p.frameSize.width / p.frameSize.height : 9.0 / 19.5
             let s = NavBar.buttonSize(forHeight: geo.size.height)
-            let railW = s
+            let railW = NavBar.width(buttonSize: s)
             let h = geo.size.height
             let w = max(1, min(geo.size.width - railW - Self.gap, h * aspect))
             let hh = w / aspect
@@ -157,37 +130,38 @@ struct LiveView: View {
     }
 
     private func screen(_ p: PhoneController, w: CGFloat, hh: CGFloat) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(Self.frameColor)
-            if let img = p.frame, p.streaming, p.frameDevice == deviceId {
-                ZStack {
-                    Image(nsImage: img).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
-                    RemoteSurface(deviceId: deviceId, phone: p)
-                }
-                .frame(width: w, height: hh)
-                .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
-            } else {
-                VStack(spacing: 14) {
-                    Image(systemName: "iphone.gen3").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.white.opacity(0.7))
-                    Text(p.streaming ? "Connecting…" : "Live view is off").type(.headline).foregroundStyle(.white)
-                    if let e = p.streamError {
-                        Text(e).type(.caption).foregroundStyle(.white.opacity(0.6)).multilineTextAlignment(.center).padding(.horizontal, 20)
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: Self.corner, style: .continuous)
+                    .fill(Color.hex(0x1B1E2A))
+                if let img = p.frame, p.streaming, p.frameDevice == deviceId {
+                    ZStack {
+                        Image(nsImage: img).resizable().interpolation(.medium).aspectRatio(contentMode: .fit)
+                        RemoteSurface(deviceId: deviceId, phone: p)
                     }
-                    if !p.streaming {
-                        Button { p.startStream(deviceId) } label: { Label("Start", systemImage: "play.fill") }
-                            .buttonStyle(.pill(.primary))
-                    } else {
-                        ProgressView().controlSize(.small).tint(.white)
+                    .frame(width: w, height: hh)
+                    .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+                } else {
+                    VStack(spacing: 16) {
+                        IconCircle(icon: "iphone.gen3", size: 72, fill: .white.opacity(0.12), tint: .white)
+                        Text(p.streaming ? "Connecting…" : "Live view is off").type(.headline).foregroundStyle(.white)
+                        if let e = p.streamError {
+                            Text(e).type(.caption).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center).padding(.horizontal, 20)
+                        }
+                        if !p.streaming {
+                            Button { p.startStream(deviceId) } label: { Label("Start", systemImage: "play") }
+                                .buttonStyle(.pill(.onPrimary))
+                        } else {
+                            ProgressView().controlSize(.small).tint(.white)
+                        }
                     }
+                    .frame(width: w, height: hh)
                 }
-                .frame(width: w, height: hh)
             }
-        }
-        .frame(width: w, height: hh)
+            .frame(width: w, height: hh)
     }
 }
 
-/// "● LIVE 01:23" inline indicator (no fill).
+/// "● 01:23" white pill.
 struct LiveChip: View {
     @Environment(AppModel.self) private var model
     let since: Date?
@@ -195,11 +169,12 @@ struct LiveChip: View {
         TimelineView(.animation(minimumInterval: 1, paused: !model.windowVisible)) { ctx in
             let s = Int(ctx.date.timeIntervalSince(since ?? ctx.date))
             HStack(spacing: 7) {
-                StatusDot(color: Theme.danger, pulsing: model.windowVisible, size: 8)
-                Text("LIVE").font(.outfit(12, .semibold)).tracking(0.6).foregroundStyle(Theme.danger)
-                Text(String(format: "%02d:%02d", s / 60, s % 60)).font(.outfit(13, .medium)).monospacedDigit()
-                    .foregroundStyle(Theme.inkMuted)
+                Circle().fill(Theme.danger).frame(width: 8, height: 8)
+                Text(String(format: "%02d:%02d", s / 60, s % 60)).font(.outfit(13, .semibold)).monospacedDigit()
             }
+            .foregroundStyle(Theme.onPrimaryIcon)
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(Capsule().fill(Color.white))
         }
     }
 }
@@ -289,20 +264,22 @@ struct RemoteSurface: NSViewRepresentable {
     }
 }
 
-/// Vertical rail of plain nav keys beside the stream. Buttons shrink to fit short windows.
+/// Vertical controls rail beside the stream. Buttons shrink to fit short windows.
 struct NavBar: View {
     @Environment(AppModel.self) private var model
     let deviceId: String
-    var size: CGFloat = 40
+    var size: CGFloat = 42
 
     private static let spacing: CGFloat = 4
+    private static let pad: CGFloat = 6
 
-    /// Largest button size (28…40) for which the whole rail fits `height`.
+    /// Largest button size (28…42) for which the whole rail fits `height`.
     static func buttonSize(forHeight height: CGFloat) -> CGFloat {
-        // 10 buttons + 3 dividers (1 pt + 2×8 padding) + 12 gaps.
-        let fixed = 3 * 17 + 12 * spacing
-        return max(28, min(40, ((height - fixed) / 10).rounded(.down)))
+        // 10 nav buttons + the stop button (size + 6) + 3 dividers (1 pt) + 13 gaps + padding.
+        let fixed = 6 + 3 + 13 * spacing + 2 * pad
+        return max(28, min(42, ((height - fixed) / 11).rounded(.down)))
     }
+    static func width(buttonSize s: CGFloat) -> CGFloat { s + 6 + 2 * pad }
 
     var body: some View {
         let p = model.phone
@@ -319,13 +296,20 @@ struct NavBar: View {
             divider
             nav("camera.viewfinder", "Screenshot on phone") { p.key(deviceId, "screenshot") }
             nav("lock", "Lock") { p.key(deviceId, "lock") }
+            CircleButton(icon: p.streaming ? "stop.fill" : "play.fill", size: size + 6, kind: p.streaming ? .danger : .primary,
+                         help: p.streaming ? "Stop live view" : "Start live view") {
+                p.streaming ? p.stopStream(deviceId) : p.startStream(deviceId)
+            }
         }
+        .padding(Self.pad)
+        .background(Capsule().fill(Theme.surfaceRaised))
+        .shadow(color: .black.opacity(0.15), radius: 16, y: 6)
         .fixedSize()
     }
 
-    private var divider: some View { Hairline().frame(width: size * 0.5).padding(.vertical, 8) }
+    private var divider: some View { Rectangle().fill(Theme.surfaceSunken).frame(width: size * 0.55, height: 1) }
 
     private func nav(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        CircleButton(icon: icon, size: size, help: help, action: action)
+        CircleButton(icon: icon, size: size, kind: .clear, help: help, action: action)
     }
 }

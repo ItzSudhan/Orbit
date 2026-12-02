@@ -9,22 +9,22 @@ struct MessagesScreen: View {
 
     var body: some View {
         let m = model.messages
-        Page(title: "Messages", subtitle: model.primaryDevice.map { "SMS through \($0.name)" } ?? "Pair your phone to text from the Mac") {
+        ScreenScaffold(title: "Messages", subtitle: model.primaryDevice.map { "SMS through \($0.name)" } ?? "Pair your phone to text from the Mac") {
             if let d = model.primaryDevice {
-                CircleButton(icon: "arrow.clockwise", size: 38, help: "Refresh") { m.load(d.id, force: true) }
+                CircleButton(icon: "arrow.clockwise", help: "Refresh") { m.load(d.id, force: true) }
                 Button { composing = true; m.selected = nil } label: { Label("New message", systemImage: "square.and.pencil") }
                     .buttonStyle(.pill(.primary))
             }
         } content: {
             if let d = model.primaryDevice, d.connected {
-                HStack(spacing: 0) {
-                    conversationList(d.id).frame(width: 320)
-                    Hairline(vertical: true).padding(.horizontal, 24)
+                HStack(spacing: Theme.gap) {
+                    conversationList(d.id).frame(width: 340)
                     thread(d.id)
                 }
                 .onAppear { m.load(d.id) }
             } else {
                 EmptyState(icon: "message", title: "Phone not connected", text: "Messages are sent and received by your Android phone. Connect it to read and reply from here.")
+                    .card(.surface)
             }
         }
     }
@@ -32,8 +32,9 @@ struct MessagesScreen: View {
     private func conversationList(_ dev: String) -> some View {
         let m = model.messages
         let list = m.conversations.filter { search.isEmpty || m.displayName($0).localizedCaseInsensitiveContains(search) || $0.snippet.localizedCaseInsensitiveContains(search) }
-        return VStack(spacing: 12) {
-            SearchField(text: $search, placeholder: "Search conversations")
+        return VStack(spacing: 8) {
+            SearchField(text: $search, placeholder: "Search conversations", height: 46)
+                .padding([.horizontal, .top], 14)
             if m.loadingList && m.conversations.isEmpty {
                 ProgressView().controlSize(.small).frame(maxHeight: .infinity)
             } else if list.isEmpty {
@@ -44,16 +45,35 @@ struct MessagesScreen: View {
                         ForEach(list) { c in
                             let sel = m.selected == c.threadId && !composing
                             Button { composing = false; m.open(dev, threadId: c.threadId) } label: {
-                                ConversationRow(name: m.displayName(c), photo: m.contact(for: c.address)?.photo, snippet: c.snippet,
-                                                time: c.time, unread: c.unread, selected: sel)
+                                HStack(spacing: 12) {
+                                    Avatar(name: m.displayName(c), photo: m.contact(for: c.address)?.photo, size: 44)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack {
+                                            Text(m.displayName(c)).font(.outfit(15, c.unread > 0 ? .semibold : .medium))
+                                                .foregroundStyle(sel ? .white : Theme.ink).lineLimit(1)
+                                            Spacer()
+                                            Text(c.time, format: .relative(presentation: .named)).type(.small)
+                                                .foregroundStyle(sel ? .white.opacity(0.75) : Theme.inkMuted)
+                                        }
+                                        HStack {
+                                            Text(c.snippet).type(.caption).foregroundStyle(sel ? .white.opacity(0.8) : Theme.inkMuted).lineLimit(1)
+                                            Spacer()
+                                            if c.unread > 0 { CountBadge(count: c.unread) }
+                                        }
+                                    }
+                                }
+                                .padding(10)
+                                .background(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(sel ? Theme.primary : .clear))
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
+                    .padding(.horizontal, 8).padding(.bottom, 10)
                 }
-                .padding(.horizontal, -8)
             }
         }
+        .card(.surface)
     }
 
     @ViewBuilder private func thread(_ dev: String) -> some View {
@@ -61,18 +81,17 @@ struct MessagesScreen: View {
         if composing {
             VStack(alignment: .leading, spacing: 14) {
                 Text("New message").type(.title2)
-                PillField(placeholder: "Phone number or contact", text: $newAddress, icon: "person")
+                PillField(placeholder: "Phone number or contact", text: $newAddress, icon: "person", fill: Theme.surfaceSunken)
                 let matches = newAddress.isEmpty ? [] : m.contacts.filter { $0.name.localizedCaseInsensitiveContains(newAddress) }.prefix(6)
                 if !matches.isEmpty {
-                    RowStack(inset: 60) {
+                    VStack(spacing: 0) {
                         ForEach(Array(matches.enumerated()), id: \.offset) { _, c in
                             Button { newAddress = c.numbers.first ?? "" } label: {
-                                ListRow(title: c.name, subtitle: c.numbers.first) { Avatar(name: c.name, photo: c.photo, size: 34) }
+                                ListRow(title: c.name, subtitle: c.numbers.first) { Avatar(name: c.name, photo: c.photo, size: 36) }
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                    .padding(.horizontal, -12)
                 }
                 Spacer()
                 Composer { text in
@@ -81,69 +100,40 @@ struct MessagesScreen: View {
                 }
                 .disabled(newAddress.isEmpty)
             }
+            .padding(22)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .card(.surface)
         } else if let tid = m.selected, let c = m.conversations.first(where: { $0.threadId == tid }) {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
-                    Avatar(name: m.displayName(c), photo: m.contact(for: c.address)?.photo, size: 40)
+                    Avatar(name: m.displayName(c), photo: m.contact(for: c.address)?.photo, size: 46)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(m.displayName(c)).type(.headline)
-                        Text("\(c.address) · SMS").type(.caption).foregroundStyle(Theme.inkMuted)
+                        Text(c.address).type(.caption).foregroundStyle(Theme.inkMuted)
                     }
                     Spacer()
+                    StatusChip(text: "SMS", icon: "iphone.gen3", kind: .accent, compact: true)
                 }
-                .padding(.bottom, 14)
-                Hairline()
+                .padding(18)
+                Rectangle().fill(Theme.surfaceSunken).frame(height: 1)
                 ScrollViewReader { proxy in
                     ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 6) {
                             ForEach(m.threads[tid] ?? []) { msg in Bubble(msg: msg).id(msg.id) }
                         }
-                        .padding(.vertical, 18)
+                        .padding(18)
                     }
                     .onChange(of: m.threads[tid]?.count) { if let last = m.threads[tid]?.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
                     .onAppear { if let last = m.threads[tid]?.last { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
-                Composer { text in m.send(dev, to: c.address, text: text, threadId: tid) }
+                Composer { text in m.send(dev, to: c.address, text: text, threadId: tid) }.padding(14)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .card(.surface)
         } else {
             EmptyState(icon: "bubble.left.and.bubble.right", title: "Pick a conversation", text: "Or start a new message. Replies go out as SMS from your phone.")
+                .card(.surface)
         }
-    }
-}
-
-struct ConversationRow: View {
-    let name: String
-    let photo: NSImage?
-    let snippet: String
-    let time: Date
-    let unread: Int
-    let selected: Bool
-    @State private var hover = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Avatar(name: name, photo: photo, size: 40)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack {
-                    Text(name).font(.outfit(15, unread > 0 ? .semibold : .medium))
-                        .foregroundStyle(selected ? .white : Theme.ink).lineLimit(1)
-                    Spacer()
-                    Text(time, format: .relative(presentation: .named)).type(.small)
-                        .foregroundStyle(selected ? .white.opacity(0.75) : Theme.inkMuted)
-                }
-                HStack {
-                    Text(snippet).type(.caption).foregroundStyle(selected ? .white.opacity(0.8) : Theme.inkMuted).lineLimit(1)
-                    Spacer()
-                    if unread > 0 { CountBadge(count: unread) }
-                }
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(selected ? Theme.primary : (hover ? Theme.hover : .clear)))
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
     }
 }
 
@@ -157,7 +147,7 @@ struct Bubble: View {
                     .type(.body)
                     .foregroundStyle(msg.outgoing ? .white : Theme.ink)
                     .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(msg.outgoing ? Theme.primary : Theme.field))
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(msg.outgoing ? Theme.primary : Theme.surfaceSunken))
                     .textSelection(.enabled)
                 HStack(spacing: 4) {
                     if msg.failed { Image(systemName: "exclamationmark.circle").foregroundStyle(Theme.danger) }
@@ -179,9 +169,9 @@ struct Composer: View {
             TextField("", text: $text, prompt: Text("Text message").foregroundStyle(Theme.inkFaint), axis: .vertical)
                 .textFieldStyle(.plain).font(.orbit(.body)).lineLimit(1...5)
                 .padding(.horizontal, 18).padding(.vertical, 13)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Theme.field))
+                .background(RoundedRectangle(cornerRadius: 23, style: .continuous).fill(Theme.surfaceSunken))
                 .onSubmit(go)
-            CircleButton(icon: "arrow.up", size: 40, kind: .primary, help: "Send", action: go)
+            CircleButton(icon: "arrow.up", size: 46, kind: .primary, help: "Send", action: go)
                 .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || !enabled)
         }
     }
@@ -202,7 +192,7 @@ struct Avatar: View {
                 Image(nsImage: photo).resizable().aspectRatio(contentMode: .fill)
             } else {
                 let initials = name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined()
-                let palette: [Color] = [Color.dyn(0xD3DDF7, 0x2E3A63), Color.dyn(0xF4F3A6, 0x4A4930), Color.dyn(0xD9E4FB, 0x2C3550), Color.dyn(0xFBE1DE, 0x4A2C2A), Color.dyn(0xD7F2E5, 0x223F33)]
+                let palette: [Color] = [Theme.primarySoft, Color.dyn(0xF4F3A6, 0x4A4930), Color.dyn(0xD9E4FB, 0x2C3550), Color.dyn(0xFBE1DE, 0x4A2C2A), Color.dyn(0xD7F2E5, 0x223F33)]
                 let idx = abs(name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9973 }) % palette.count
                 ZStack {
                     palette[idx]

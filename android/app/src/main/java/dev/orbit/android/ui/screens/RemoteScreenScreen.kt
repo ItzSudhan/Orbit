@@ -29,13 +29,17 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Mouse
 import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,8 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -58,10 +60,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.orbit.android.data.OrbitRepository
+import dev.orbit.android.data.OrbitSettings
 import dev.orbit.android.data.StreamState
 import dev.orbit.android.ui.InputSender
 import dev.orbit.android.ui.components.CircleButton
 import dev.orbit.android.ui.components.OrbitCard
+import dev.orbit.android.ui.components.SegmentPills
+import dev.orbit.android.ui.components.orbitSliderColors
 import dev.orbit.android.ui.components.TopBar
 import dev.orbit.android.ui.components.TouchpadSurface
 import dev.orbit.android.ui.components.cardShadow
@@ -71,6 +76,7 @@ import dev.orbit.android.ui.theme.Orbit
 import dev.orbit.android.ui.theme.OrbitShapes
 import dev.orbit.android.ui.theme.OrbitType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import kotlin.math.hypot
 
@@ -86,16 +92,15 @@ fun RemoteScreenScreen(back: () -> Unit) {
     val state by OrbitRepository.streamState.collectAsStateWithLifecycle()
     var touchpadMode by remember { mutableStateOf(false) }
     var keyboard by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var startedAt by remember { mutableLongStateOf(0L) }
     val d = primary
     val c = Orbit.colors
-    // Request frames no wider than this phone's long edge: less to decode and keep in memory.
-    val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }.coerceIn(720, 1920)
 
     LifecycleStartEffect(d?.id, d?.connected) {
         if (d?.connected == true) {
             OrbitRepository.streamState.value = StreamState(requested = true)
-            OrbitRepository.send(d.id, "screen.stream.start", JSONObject().put("maxWidth", widthPx).put("fps", 12).put("quality", 60).toString())
+            OrbitRepository.send(d.id, "screen.stream.start", streamParams(OrbitRepository.cfg).toString())
             startedAt = System.currentTimeMillis()
         }
         onStopOrDispose {
@@ -147,9 +152,15 @@ fun RemoteScreenScreen(back: () -> Unit) {
             if (touchpadMode) TouchpadSurface(Modifier.fillMaxSize())
             if (frame != null) LiveChip(startedAt, Modifier.align(Alignment.TopStart).padding(14.dp))
         }
+        if (showSettings) StreamSettingsCard { n ->
+            // Applied live: a running stream switches in place (screen.stream.config), no restart.
+            if (d?.connected == true && OrbitRepository.streamState.value.requested) {
+                OrbitRepository.send(d.id, "screen.stream.config", streamParams(n).toString(), quiet = true)
+            }
+        }
         if (keyboard) {
             OrbitCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp).heightIn(max = 300.dp)) {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { KeyboardPane(d) }
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { KeyboardPane(d, inCard = true) }
             }
         }
         // Floating control bar.
@@ -162,12 +173,55 @@ fun RemoteScreenScreen(back: () -> Unit) {
             val off = Color.White.copy(alpha = 0.14f)
             CircleButton(if (touchpadMode) Icons.Outlined.TouchApp else Icons.Outlined.Mouse, if (touchpadMode) "Touchpad mode" else "Direct mode",
                 { touchpadMode = !touchpadMode }, size = 54.dp, container = if (touchpadMode) on else off, tint = if (touchpadMode) Color(0xFF16171C) else Color.White)
-            CircleButton(Icons.Outlined.Keyboard, "Keyboard", { keyboard = !keyboard }, size = 54.dp,
+            CircleButton(Icons.Outlined.Tune, "Stream settings", { showSettings = !showSettings; if (showSettings) keyboard = false }, size = 54.dp,
+                container = if (showSettings) on else off, tint = if (showSettings) Color(0xFF16171C) else Color.White)
+            CircleButton(Icons.Outlined.Keyboard, "Keyboard", { keyboard = !keyboard; if (keyboard) showSettings = false }, size = 54.dp,
                 container = if (keyboard) on else off, tint = if (keyboard) Color(0xFF16171C) else Color.White)
             CircleButton(Icons.Outlined.Screenshot, "Screenshot", {
                 d?.let { OrbitRepository.send(it.id, "screen.capture"); OrbitRepository.emit("Screenshot of your ${peerNoun(it)} requested") }
             }, size = 54.dp, container = off, tint = Color.White)
             CircleButton(Icons.Outlined.CallEnd, "Stop viewing", back, size = 54.dp, container = c.danger, tint = Color.White)
+        }
+    }
+}
+
+private val Resolutions = listOf(480 to "480p", 720 to "720p", 1080 to "1080p", 0 to "Native")
+private val FrameRates = listOf(10, 15, 20, 30)
+
+/** Longest edge the computer may send for a resolution choice (0 = native, capped at 4096). */
+private fun maxWidthFor(res: Int) = when (res) { 480 -> 854; 720 -> 1280; 1080 -> 1920; else -> 4096 }
+
+private fun streamParams(s: OrbitSettings) =
+    JSONObject().put("maxWidth", maxWidthFor(s.streamResolution)).put("fps", s.streamFps).put("quality", s.streamQuality)
+
+/** Resolution, frame rate and quality for the live view. Sits under the stream (never over it). */
+@Composable
+private fun StreamSettingsCard(onChange: (OrbitSettings) -> Unit) {
+    val s by OrbitRepository.settingsState.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val c = Orbit.colors
+    var quality by remember(s.streamQuality) { mutableFloatStateOf(s.streamQuality.toFloat()) }
+    fun set(f: (OrbitSettings) -> OrbitSettings) {
+        val n = f(OrbitRepository.cfg)
+        scope.launch { OrbitRepository.settings.update(f) }
+        onChange(n)
+    }
+    OrbitCard(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp), padding = androidx.compose.foundation.layout.PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Resolution", style = OrbitType.label, color = c.inkMuted)
+            SegmentPills(Resolutions.map { null to it.second }, Resolutions.indexOfFirst { it.first == s.streamResolution }, { i ->
+                set { it.copy(streamResolution = Resolutions[i].first) }
+            }, height = 40.dp)
+            Text("Frame rate", style = OrbitType.label, color = c.inkMuted, modifier = Modifier.padding(top = 4.dp))
+            SegmentPills(FrameRates.map { null to "$it fps" }, FrameRates.indexOf(s.streamFps), { i ->
+                set { it.copy(streamFps = FrameRates[i]) }
+            }, height = 40.dp)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Quality", style = OrbitType.label, color = c.inkMuted)
+                Slider(quality, { quality = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 10f..95f,
+                    onValueChangeFinished = { val q = quality.toInt(); set { it.copy(streamQuality = q) } }, colors = orbitSliderColors())
+                Text("${quality.toInt()}%", style = OrbitType.label, color = c.ink, modifier = Modifier.width(40.dp), textAlign = TextAlign.End)
+            }
         }
     }
 }

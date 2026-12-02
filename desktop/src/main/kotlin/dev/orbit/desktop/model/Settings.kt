@@ -49,6 +49,10 @@ data class SettingsData(
     val updateNotifiedVersion: String = "",
     val lastUpdateCheck: Long = 0,
     val commands: List<UserCommand>? = null,
+    /** Phone live view: max frame width in px (4096 = native), frames per second, JPEG quality 10–95. */
+    val streamMaxWidth: Int = 720,
+    val streamFps: Int = 20,
+    val streamQuality: Int = 60,
 )
 
 /** Persistent settings in `<dataDir>/settings.json`, exposed as Compose state. */
