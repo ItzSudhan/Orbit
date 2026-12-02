@@ -68,11 +68,17 @@ object RemoteHandlers {
                     deviceId = deviceId,
                     snapshot = false,
                     maxWidth = body.optInt("maxWidth", 1280).coerceIn(160, 4096),
-                    fps = body.optInt("fps", 12).coerceIn(1, 20),
+                    fps = body.optInt("fps", 12).coerceIn(1, ProjectionHolder.MAX_FPS),
                     quality = body.optInt("quality", 60).coerceIn(10, 95),
                 ))
             }
             "screen.stream.stop" -> ProjectionHolder.stop(c)
+            "screen.stream.config" -> ProjectionHolder.reconfigure(
+                deviceId,
+                body.optInt("maxWidth", 0).takeIf { it > 0 },
+                body.optInt("fps", 0).takeIf { it > 0 },
+                body.optInt("quality", 0).takeIf { it > 0 },
+            )
 
             // ---- camera ----
             "camera.capture" -> {

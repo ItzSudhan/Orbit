@@ -105,7 +105,7 @@ enum UpdateFmt {
 
 // MARK: - Settings → Updates
 
-/// Body of the Settings "Updates" card (the card chrome comes from SettingsScreen).
+/// Body of the Settings "Updates" group: plain rows, release history separated by hairlines.
 struct UpdatesSection: View {
     @Environment(AppModel.self) private var model
     @State private var expanded: Set<String> = []
@@ -113,42 +113,43 @@ struct UpdatesSection: View {
     var body: some View {
         @Bindable var s = model.settings
         let u = model.updater
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
-                AppIconImage().frame(width: 46, height: 46)
+                AppIconImage().frame(width: 40, height: 40)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Orbit \(u.currentVersion)").type(.headline).foregroundStyle(Theme.ink)
+                    HStack(spacing: 10) {
+                        Text("Orbit \(u.currentVersion)").type(.headline).foregroundStyle(Theme.ink)
+                        status
+                    }
                     Text("Last checked: \(UpdateFmt.ago(s.updateLastChecked))").type(.caption).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer()
-                statusChip
-            }
-
-            Toggle(isOn: $s.autoCheckUpdates) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Check for updates automatically").type(.label).foregroundStyle(Theme.ink)
-                    Text("Shortly after launch and every 12 hours, from GitHub Releases").type(.caption).foregroundStyle(Theme.inkMuted)
+                if let a = u.available {
+                    Button { u.showSheet = true } label: { Label("Update to \(a.version)…", systemImage: "arrow.down.circle") }
+                        .buttonStyle(.pill(.primary, compact: true))
                 }
-            }
-            .toggleStyle(.orbit)
-            .onChange(of: s.autoCheckUpdates) { _, on in u.setAutoCheck(on) }
-
-            HStack(spacing: 8) {
                 Button { u.check(userInitiated: true) } label: {
                     HStack(spacing: 7) {
-                        if u.checkState == .checking { ProgressView().controlSize(.small).tint(Theme.primaryInk) }
+                        if u.checkState == .checking { ProgressView().controlSize(.small) }
                         else { Image(systemName: "arrow.clockwise") }
                         Text(u.checkState == .checking ? "Checking…" : "Check now")
                     }
                 }
-                .buttonStyle(.pill(.primary, compact: true))
+                .buttonStyle(.pill(u.available == nil ? .secondary : .plain, compact: true))
                 .disabled(u.checkState == .checking || u.busy)
-                if let a = u.available {
-                    Button { u.showSheet = true } label: { Label("Update to \(a.version)…", systemImage: "arrow.down.circle") }
-                        .buttonStyle(.pill(.accent, compact: true))
-                }
-                Spacer()
             }
+            .padding(.vertical, 12)
+
+            Hairline()
+            Toggle(isOn: $s.autoCheckUpdates) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Check for updates automatically").type(.row).foregroundStyle(Theme.ink)
+                    Text("Shortly after launch and every 12 hours").type(.caption).foregroundStyle(Theme.inkMuted)
+                }
+            }
+            .toggleStyle(.orbit)
+            .onChange(of: s.autoCheckUpdates) { _, on in u.setAutoCheck(on) }
+            .padding(.vertical, 12)
 
             if case .failed(let msg) = u.checkState { calmNote("wifi.exclamationmark", msg) }
             switch u.phase {
@@ -158,31 +159,25 @@ struct UpdatesSection: View {
             }
 
             if !u.history.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("What's new").type(.label).foregroundStyle(Theme.ink)
-                    VStack(spacing: 0) {
-                        ForEach(Array(u.history.enumerated()), id: \.element.id) { i, r in
-                            releaseRow(r, open: expanded.contains(r.id) || (expanded.isEmpty && i == 0))
-                            if i < u.history.count - 1 {
-                                Rectangle().fill(Theme.surface).frame(height: 1).padding(.horizontal, 16)
-                            }
-                        }
-                    }
-                    .card(.sunken, radius: Theme.rMD, shadow: false)
+                Hairline()
+                Text("What's new").type(.label).foregroundStyle(Theme.inkMuted).padding(.top, 18).padding(.bottom, 4)
+                ForEach(Array(u.history.enumerated()), id: \.element.id) { i, r in
+                    releaseRow(r, open: expanded.contains(r.id) || (expanded.isEmpty && i == 0))
+                    if i < u.history.count - 1 { Hairline() }
                 }
             }
         }
         .onAppear { u.loadHistoryIfStale() }
     }
 
-    @ViewBuilder private var statusChip: some View {
+    @ViewBuilder private var status: some View {
         let u = model.updater
         if u.checkState == .checking {
-            StatusChip(text: "Checking", icon: "arrow.clockwise", kind: .sunken, compact: true)
+            Tag(text: "Checking", color: Theme.inkMuted, dot: true)
         } else if let a = u.available {
-            StatusChip(text: "\(a.version) available", icon: "arrow.down.circle", kind: .accent, compact: true)
+            Tag(text: "\(a.version) available", color: Theme.primary, dot: true)
         } else if u.latest != nil {
-            StatusChip(text: "Up to date", icon: "checkmark", kind: .success, compact: true)
+            Tag(text: "Up to date", icon: "checkmark", color: Theme.success)
         }
     }
 
@@ -191,9 +186,8 @@ struct UpdatesSection: View {
             Image(systemName: icon).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.inkMuted)
             Text(text).type(.caption).foregroundStyle(Theme.inkMuted).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.rMD, style: .continuous).fill(Theme.surfaceSunken))
     }
 
     private func releaseRow(_ r: Release, open: Bool) -> some View {
@@ -206,8 +200,8 @@ struct UpdatesSection: View {
                 }
             } label: {
                 HStack(spacing: 10) {
-                    StatusChip(text: r.tag, kind: current ? .primary : .raised, compact: true)
-                    if current { Text("Installed").type(.caption).foregroundStyle(Theme.primary) }
+                    Text(r.tag).type(.row).foregroundStyle(Theme.ink)
+                    if current { Tag(text: "Installed", color: Theme.primary, dot: true) }
                     Spacer()
                     Text(UpdateFmt.date(r.publishedAt)).type(.caption).foregroundStyle(Theme.inkMuted)
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkMuted)
@@ -218,37 +212,42 @@ struct UpdatesSection: View {
             .buttonStyle(.plain)
             if open {
                 ReleaseNotesView(markdown: r.body, compact: true)
+                    .padding(.leading, 2)
                     .transition(.opacity)
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.vertical, 12)
     }
 }
 
 // MARK: - Home banner
 
+/// A flat strip on Home: icon, message, actions, closed by hairlines.
 struct UpdateBanner: View {
     @Environment(AppModel.self) private var model
     let release: Release
 
     var body: some View {
-        HStack(spacing: 16) {
-            IconCircle(icon: "arrow.down.circle", size: 48, fill: Theme.surfaceRaised, tint: Theme.ink)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Orbit \(release.version) is available").type(.headline).foregroundStyle(Theme.accentInk)
-                Text(subtitle).type(.caption).foregroundStyle(Theme.accentInk.opacity(0.6)).lineLimit(1)
+        VStack(spacing: 0) {
+            Hairline()
+            HStack(spacing: 14) {
+                Image(systemName: "sparkles").font(.system(size: 18)).foregroundStyle(Theme.primary).frame(width: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Orbit \(release.version) is available").type(.row).foregroundStyle(Theme.ink)
+                    Text(subtitle).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
+                }
+                Spacer()
+                Button { model.updater.showSheet = true } label: { Text("What's new") }
+                    .buttonStyle(.pill(.plain, compact: true))
+                Button { model.updater.showSheet = true } label: { Label("Update", systemImage: "arrow.down") }
+                    .buttonStyle(.pill(.primary, compact: true))
+                CircleButton(icon: "xmark", size: 30, help: "Dismiss") {
+                    withAnimation(Theme.spring) { model.updater.dismissBanner() }
+                }
             }
-            Spacer()
-            Button { model.updater.showSheet = true } label: { Text("What's new") }
-                .buttonStyle(.pill(.secondary, compact: true))
-            Button { model.updater.showSheet = true } label: { Label("Update", systemImage: "arrow.down") }
-                .buttonStyle(.pill(.primary, compact: true))
-            CircleButton(icon: "xmark", size: 34, help: "Dismiss") {
-                withAnimation(Theme.spring) { model.updater.dismissBanner() }
-            }
+            .padding(.vertical, 12)
+            Hairline()
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
-        .card(.accent)
     }
 
     private var subtitle: String {
@@ -268,32 +267,37 @@ struct UpdateSheet: View {
         let u = model.updater
         ModalBackdrop(onDismiss: { if !u.busy { close() } }) {
             if let r = u.available ?? u.latest {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 14) {
-                        AppIconImage().frame(width: 58, height: 58)
+                        AppIconImage().frame(width: 52, height: 52)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text("Orbit \(r.version)").type(.title1).foregroundStyle(Theme.ink)
+                            HStack(spacing: 10) {
+                                Text("Orbit \(r.version)").type(.title1).foregroundStyle(Theme.ink)
+                                if u.available != nil { Tag(text: "New", icon: "sparkles", color: Theme.primary) }
+                            }
                             Text(meta(r)).type(.caption).foregroundStyle(Theme.inkMuted).lineLimit(1)
                         }
                         Spacer()
-                        if u.available != nil { StatusChip(text: "New", icon: "sparkles", kind: .accent) }
-                        CircleButton(icon: "xmark", size: 44, help: "Close") { close() }
+                        CircleButton(icon: "xmark", size: 34, help: "Close") { close() }
                             .keyboardShortcut(.cancelAction)
                             .disabled(u.busy)
                     }
-                    Text("What's new").type(.label).foregroundStyle(Theme.inkMuted)
+                    .padding(28)
+                    Hairline()
                     ScrollView(showsIndicators: true) {
-                        ReleaseNotesView(markdown: r.body).padding(20)
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("What's new").type(.label).foregroundStyle(Theme.inkMuted)
+                            ReleaseNotesView(markdown: r.body)
+                        }
+                        .padding(.horizontal, 28).padding(.vertical, 22)
                     }
-                    .frame(maxHeight: 320)
+                    .frame(maxHeight: 340)
                     .fixedSize(horizontal: false, vertical: true)
-                    .card(.sunken, radius: Theme.rLG, shadow: false)
-                    footer(r)
+                    Hairline()
+                    footer(r).padding(.horizontal, 28).padding(.vertical, 20)
                 }
-                .padding(28)
-                .frame(width: 640)
-                .background(RoundedRectangle(cornerRadius: Theme.rXL, style: .continuous).fill(Theme.surface))
-                .shadow(color: .black.opacity(0.18), radius: 40, y: 20)
+                .frame(width: 620)
+                .floatingPanel()
             }
         }
         .animation(Theme.spring, value: u.phase)
@@ -318,11 +322,11 @@ struct UpdateSheet: View {
         switch u.phase {
         case .downloading(let f):
             VStack(alignment: .leading, spacing: 10) {
-                ProgressBar(value: f)
+                ProgressBar(value: f, height: 6)
                 HStack {
                     Text(downloadText(r, f)).type(.caption).foregroundStyle(Theme.inkMuted).monospacedDigit()
                     Spacer()
-                    Button("Cancel") { u.cancelDownload() }.buttonStyle(.pill(.sunken, compact: true))
+                    Button("Cancel") { u.cancelDownload() }.buttonStyle(.pill(.secondary, compact: true))
                 }
             }
         case .preparing(let msg):
@@ -348,7 +352,7 @@ struct UpdateSheet: View {
                     Text("No macOS download in this release yet.").type(.caption).foregroundStyle(Theme.inkMuted)
                 }
                 Spacer()
-                Button("Later") { close() }.buttonStyle(.pill(.sunken))
+                Button("Later") { close() }.buttonStyle(.pill(.secondary))
                 if u.available != nil {
                     Button { u.installAvailable() } label: { Label("Update now", systemImage: "arrow.down.circle") }
                         .buttonStyle(.pill(.primary))
@@ -365,7 +369,7 @@ struct UpdateSheet: View {
             Text(text).type(.label).foregroundStyle(Theme.ink)
             Spacer()
         }
-        .frame(height: 40)
+        .frame(height: 36)
     }
 
     private func note(_ icon: String, _ text: String) -> some View {
@@ -382,21 +386,6 @@ struct UpdateSheet: View {
     }
 }
 
-/// Thin capsule progress bar in the primary color.
-struct ProgressBar: View {
-    let value: Double
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Theme.surfaceSunken)
-                Capsule().fill(Theme.primary).frame(width: max(8, g.size.width * min(1, max(0, value))))
-            }
-        }
-        .frame(height: 8)
-        .animation(.easeOut(duration: 0.2), value: value)
-    }
-}
-
 // MARK: - Menu bar
 
 /// "Orbit X is available" row in the menu bar popover.
@@ -406,19 +395,11 @@ struct MenuUpdateRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                IconCircle(icon: "arrow.down.circle", size: 32, fill: Theme.surfaceRaised, tint: Theme.ink)
-                    .overlay(alignment: .topTrailing) { Circle().fill(Theme.danger).frame(width: 9, height: 9).offset(x: 1, y: -1) }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Orbit \(release.version) is available").type(.label).foregroundStyle(Theme.accentInk).lineLimit(1)
-                    Text("See what's new and update").type(.caption).foregroundStyle(Theme.accentInk.opacity(0.6)).lineLimit(1)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accentInk.opacity(0.6))
+            ListRow(title: "Orbit \(release.version) is available", subtitle: "See what's new and update") {
+                RowIcon(icon: "sparkles", tint: Theme.primary, size: 16)
+            } trailing: {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.inkMuted)
             }
-            .padding(10)
-            .card(.accent, radius: Theme.rMD, shadow: false)
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

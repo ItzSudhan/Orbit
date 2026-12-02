@@ -40,11 +40,16 @@ enum Theme {
     static let success = Color.hex(0x3CC48A)
     static let chartRed = Color.hex(0xE8473F)
     static let chartGrey = Color.dyn(0xC9CDDA, 0x3A4058)
-    /// Literal white / ink for circle buttons sitting on a primary card (same in both themes).
-    static let onPrimaryFill = Color.white
-    static let onPrimaryIcon = Color.hex(0x16171C)
-    static let cardShadow = Color.dyn(NSColor(srgbRed: 40 / 255, green: 55 / 255, blue: 110 / 255, alpha: 0.06), NSColor(white: 0, alpha: 0.18))
     static let warning = Color.hex(0xF0A33A)
+    /// Hairline dividers and outlines.
+    static let line = Color.dyn(0xE2E6F2, 0x272B3B)
+    static let lineStrong = Color.dyn(0xCDD3E5, 0x353A4E)
+    /// Transient hover wash on the page (rows, plain buttons).
+    static let hover = Color.dyn(0xECEFF9, 0x242838)
+    /// Text input fill on the page.
+    static let field = Color.dyn(0xEDF0F8, 0x232736)
+    /// The page: everything right of the sidebar.
+    static let page = surface
 
     // Shape
     static let rXL: CGFloat = 32
@@ -52,8 +57,9 @@ enum Theme {
     static let rMD: CGFloat = 18
 
     // Spacing
-    static let pad: CGFloat = 24      // card inner padding (desktop)
-    static let gap: CGFloat = 16      // gap between cards (desktop)
+    static let pagePad: CGFloat = 40  // page side padding
+    static let gap: CGFloat = 16      // gap between related items
+    static let sectionGap: CGFloat = 40 // whitespace between sections
 
     // Motion
     static let spring = Animation.spring(response: 0.35, dampingFraction: 0.8)
@@ -71,7 +77,7 @@ enum Theme {
 // MARK: - Outfit
 
 enum TypeStyle {
-    case display, title1, title2, headline, body, label, caption, small
+    case display, title1, title2, headline, row, body, label, caption, small
 
     var size: CGFloat {
         switch self {
@@ -79,7 +85,7 @@ enum TypeStyle {
         case .title1: 26
         case .title2: 20
         case .headline: 16
-        case .body: 15
+        case .row, .body: 15
         case .label: 13
         case .caption: 12
         case .small: 11
@@ -88,7 +94,7 @@ enum TypeStyle {
     var weight: OutfitWeight {
         switch self {
         case .display, .title1, .title2, .headline: .semibold
-        case .label: .medium
+        case .label, .row: .medium
         case .body, .caption, .small: .regular
         }
     }
@@ -178,58 +184,23 @@ extension View {
     func type(_ size: CGFloat, _ w: OutfitWeight) -> some View { font(.outfit(size, w)) }
 }
 
-// MARK: - Cards
-
-enum Tone { case surface, primary, accent, raised, sunken }
-
-extension Tone {
-    var fill: Color {
-        switch self {
-        case .surface: Theme.surface
-        case .primary: Theme.primary
-        case .accent: Theme.accent
-        case .raised: Theme.surfaceRaised
-        case .sunken: Theme.surfaceSunken
-        }
-    }
-    var ink: Color {
-        switch self {
-        case .primary: Theme.primaryInk
-        case .accent: Theme.accentInk
-        default: Theme.ink
-        }
-    }
-    var muted: Color {
-        switch self {
-        case .primary: Color.white.opacity(0.72)
-        case .accent: Theme.accentInk.opacity(0.6)
-        default: Theme.inkMuted
-        }
-    }
-}
-
-struct CardModifier: ViewModifier {
-    var tone: Tone = .surface
-    var radius: CGFloat = Theme.rLG
-    var shadow = true
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content
-            .background(shape.fill(tone.fill))
-            .clipShape(shape)
-            .shadow(color: shadow ? Theme.cardShadow : .clear, radius: 20, y: 8)
-    }
-}
+// MARK: - Floating panels
 
 extension View {
-    func card(_ tone: Tone = .surface, radius: CGFloat = Theme.rLG, shadow: Bool = true) -> some View {
-        modifier(CardModifier(tone: tone, radius: radius, shadow: shadow))
+    /// The one surface level for things that float above the page: modals, toasts, banners,
+    /// popovers. Never nest another filled container inside it.
+    func floatingPanel(radius: CGFloat = Theme.rXL) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(shape.fill(Theme.surfaceRaised))
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.line, lineWidth: 1))
+            .shadow(color: .black.opacity(0.16), radius: 36, y: 18)
     }
 }
 
 // MARK: - Buttons
 
-/// Scales to 0.97 on press (cards, tiles).
+/// Scales slightly on press.
 struct PressableStyle: ButtonStyle {
     var scale: CGFloat = 0.97
     func makeBody(configuration: Configuration) -> some View {
@@ -239,9 +210,11 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
-enum PillKind { case primary, secondary, accent, danger, onPrimary, sunken }
+/// `primary` and `danger` are the only filled buttons. `secondary` is a hairline outline,
+/// `plain` is tinted text (with a soft hover wash).
+enum PillKind { case primary, secondary, plain, danger }
 
-/// Pill button: `label` type, 40 tall.
+/// Pill button: `label` type, 36 tall (30 compact).
 struct PillButtonStyle: ButtonStyle {
     var kind: PillKind = .secondary
     var compact = false
@@ -258,27 +231,35 @@ struct PillButtonStyle: ButtonStyle {
         @Environment(\.isEnabled) private var enabled
 
         var body: some View {
-            let (bg, fg): (Color, Color) = switch kind {
-            case .primary: (Theme.primary, Theme.primaryInk)
-            case .secondary: (Theme.surfaceRaised, Theme.ink)
-            case .accent: (Theme.accent, Theme.accentInk)
-            case .danger: (Theme.danger, .white)
-            case .onPrimary: (Theme.onPrimaryFill, Theme.onPrimaryIcon)
-            case .sunken: (Theme.surfaceSunken, Theme.ink)
+            let fg: Color = switch kind {
+            case .primary, .danger: .white
+            case .secondary: Theme.ink
+            case .plain: Theme.primary
             }
             configuration.label
                 .font(.orbit(.label))
                 .labelStyle(PillLabelStyle())
                 .foregroundStyle(fg)
-                .padding(.horizontal, compact ? 14 : 18)
-                .frame(height: compact ? 34 : 40)
-                .background(Capsule().fill(bg).brightness(hover && enabled ? (kind == .secondary || kind == .onPrimary ? -0.02 : 0.04) : 0))
+                .padding(.horizontal, kind == .plain ? 10 : (compact ? 12 : 16))
+                .frame(height: compact ? 30 : 36)
+                .background { background }
                 .contentShape(Capsule())
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
-                .opacity(enabled ? 1 : 0.45)
+                .opacity(enabled ? 1 : 0.4)
                 .animation(Theme.spring, value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.15), value: hover)
                 .onHover { hover = $0 }
+        }
+
+        @ViewBuilder private var background: some View {
+            switch kind {
+            case .primary: Capsule().fill(Theme.primary).brightness(hover && enabled ? 0.04 : 0)
+            case .danger: Capsule().fill(Theme.danger).brightness(hover && enabled ? 0.04 : 0)
+            case .secondary:
+                Capsule().fill(hover && enabled ? Theme.hover : .clear)
+                    .overlay(Capsule().strokeBorder(Theme.lineStrong, lineWidth: 1))
+            case .plain: Capsule().fill(hover && enabled ? Theme.hover : .clear)
+            }
         }
     }
 }

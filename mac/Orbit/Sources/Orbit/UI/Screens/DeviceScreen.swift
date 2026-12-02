@@ -2,41 +2,41 @@ import AppKit
 import OrbitCore
 import SwiftUI
 
-/// Device detail ("Personal Card"): TopBar, identity card, bento of every capability.
+/// Device detail: identity header, a row of stats, then plain sections in two columns.
 struct DeviceScreen: View {
     @Environment(AppModel.self) private var model
-    private let gap = Theme.gap
+    @State private var dropTargeted = false
 
     var body: some View {
-        GeometryReader { geo in
-            let width = min(geo.size.width - 64, 1480)
-            VStack(spacing: 18) {
-                if let d = model.selectedDevice ?? model.primaryDevice {
-                    TopBar(title: d.paired ? "Device" : "Nearby device", subtitle: d.name, back: back) {
+        Group {
+            if let d = model.selectedDevice ?? model.primaryDevice {
+                Page(title: d.name, subtitle: statusText(d), scrolls: true, back: back) {
+                    if d.paired {
                         Menu {
                             DeviceContextMenu(device: d)
-                        } label: { CircleGlyph(icon: "ellipsis", size: 48) }
+                        } label: { CircleGlyph(icon: "ellipsis", size: 36) }
                             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                             .help("More")
+                        Button { model.ping(d.id) } label: { Label("Ping", systemImage: "dot.radiowaves.left.and.right") }
+                            .buttonStyle(.pill(.secondary)).disabled(!d.connected)
+                        Button { model.pickAndSendFiles(d.id) } label: { Label("Send files", systemImage: "paperplane") }
+                            .buttonStyle(.pill(.primary)).disabled(!d.connected)
                     }
-                    .frame(width: width)
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: gap) {
-                            identity(d)
-                            if d.paired { bento(d, width) } else { pairCTA(d) }
-                        }
-                        .frame(width: width)
-                        .padding(.top, 6).padding(.bottom, 32)
-                        .id(d.id)
+                } content: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        tags(d)
+                        if d.paired { detail(d) } else { pairCTA(d).padding(.top, 36) }
                     }
-                } else {
-                    TopBar(title: "Device", back: back).frame(width: width)
+                    .id(d.id)
+                }
+            } else {
+                Page(title: "Device", back: back) {
+                    EmptyView()
+                } content: {
                     EmptyState(icon: "iphone.gen3", title: "No device", text: "Pair a phone or PC to see it here.",
                                actionTitle: "Show pairing QR", actionIcon: "qrcode") { model.openQR() }
                 }
             }
-            .padding(.top, 22)
-            .frame(maxWidth: .infinity)
         }
         .onAppear {
             if let d = model.selectedDevice, d.paired, d.connected { model.send(d.id, "system.info.request", [:]) }
@@ -45,40 +45,21 @@ struct DeviceScreen: View {
 
     private func back() { withAnimation(Theme.spring) { model.section = .orbit } }
 
-    // MARK: Identity
-
-    private func identity(_ d: DeviceInfo) -> some View {
+    private func tags(_ d: DeviceInfo) -> some View {
         HStack(spacing: 18) {
-            IconCircle(icon: d.symbol, size: 76, fill: Theme.primary, tint: .white)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(d.name).type(.title1).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(statusText(d)).type(.body).foregroundStyle(Theme.inkMuted).lineLimit(1)
-                HStack(spacing: 6) {
-                    LinkChip(device: d)
-                    StatusChip(text: d.platformLine, icon: d.symbol, kind: .sunken)
-                    if let at = model.input.presenterAt, Date().timeIntervalSince(at) < 20, let k = model.input.presenterKey {
-                        StatusChip(text: "Presenting · \(Self.arrow(k))", icon: "rectangle.on.rectangle.angled", kind: .primary)
-                    }
-                    if model.screen.streamingTo == d.id {
-                        StatusChip(text: "Viewing your screen", icon: "display", kind: .danger)
-                    }
-                    if d.identityMismatch {
-                        StatusChip(text: "Identity mismatch", icon: "exclamationmark.shield", kind: .danger)
-                    }
-                }
-                .padding(.top, 2)
+            LinkTag(device: d)
+            Tag(text: d.platformLine, icon: d.symbol)
+            if let at = model.input.presenterAt, Date().timeIntervalSince(at) < 20, let k = model.input.presenterKey {
+                Tag(text: "Presenting · \(Self.arrow(k))", icon: "rectangle.on.rectangle.angled", color: Theme.primary)
             }
-            Spacer(minLength: 12)
-            if d.paired {
-                Button { model.ping(d.id) } label: { Label("Ping", systemImage: "dot.radiowaves.left.and.right") }
-                    .buttonStyle(.pill(.sunken)).disabled(!d.connected)
-                Button { model.pickAndSendFiles(d.id) } label: { Label("Send files", systemImage: "paperplane") }
-                    .buttonStyle(.pill(.primary)).disabled(!d.connected)
+            if model.screen.streamingTo == d.id {
+                Tag(text: "Viewing your screen", color: Theme.danger, dot: true)
+            }
+            if d.identityMismatch {
+                Tag(text: "Identity mismatch", icon: "exclamationmark.shield", color: Theme.danger)
+                    .help("This device presented a different key. The link was closed.")
             }
         }
-        .padding(24)
-        .card(.surface)
-        .help(d.identityMismatch ? "This device presented a different key. The link was closed." : "")
     }
 
     static func arrow(_ k: String) -> String {
@@ -91,82 +72,85 @@ struct DeviceScreen: View {
         return "Offline · last seen \(Fmt.ago(d.lastSeenMs))"
     }
 
-    // MARK: Bento
+    // MARK: Paired
 
-    @ViewBuilder private func bento(_ d: DeviceInfo, _ width: CGFloat) -> some View {
-        let col = (width - gap * 3) / 4
-        let wide = col * 2 + gap
+    private func detail(_ d: DeviceInfo) -> some View {
         let st = model.phone.status[d.id] ?? PhoneStatus()
-        HStack(spacing: gap) {
-            BatteryTile(device: d)
-            if d.can("connectivity") && d.isHandheld { SignalTile(device: d) } else {
-                StatTile(icon: d.linkIcon(tailscaleUp: model.hasTailscale), value: d.linkLabel(tailscaleUp: model.hasTailscale), label: "Link",
-                         caption: "\(d.transports.count) transport\(d.transports.count == 1 ? "" : "s")")
-            }
-            StatTile(icon: "clock", value: Fmt.ago(d.lastSeenMs), label: "Last seen", caption: d.connected ? "Online now" : "Offline")
-            StatTile(icon: "mappin.and.ellipse", label: "Address", caption: d.addresses.first ?? "—") {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(d.addresses.prefix(3), id: \.self) { a in
-                        Text(a).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle)
-                            .textSelection(.enabled)
+        return VStack(alignment: .leading, spacing: 0) {
+            DeviceStats(device: d, showTransfers: false).padding(.top, 32)
+            Hairline().padding(.vertical, 32)
+            HStack(alignment: .top, spacing: 56) {
+                VStack(alignment: .leading, spacing: Theme.sectionGap) {
+                    if d.can("volume") || d.can("power") || d.can("camera") {
+                        FlatSection("Controls") { PhoneControls(device: d, full: true).frame(maxWidth: 460, alignment: .leading) }
                     }
+                    if let m = model.media.phone[d.id], !m.isEmpty {
+                        FlatSection("Now playing") { NowPlayingView(deviceId: d.id, state: m, compact: true).disabled(!d.connected) }
+                    }
+                    shortcuts(d)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: Theme.sectionGap) {
+                    FlatSection(title: "System") {
+                        CircleButton(icon: "arrow.clockwise", size: 30, help: "Refresh") { model.send(d.id, "system.info.request", [:]) }
+                            .disabled(!d.connected)
+                    } content: {
+                        if st.info.isEmpty {
+                            Text(d.connected ? "Waiting for system info…" : "Connect to read system info.").type(.body).foregroundStyle(Theme.inkMuted)
+                        } else {
+                            SystemInfoList(info: st.info)
+                        }
+                    }
+                    if !d.addresses.isEmpty {
+                        FlatSection("Addresses") {
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(d.addresses, id: \.self) { a in
+                                    Text(a).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.ink)
+                                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                                }
+                            }
+                        }
+                    }
+                    if !d.capabilities.isEmpty {
+                        FlatSection("Capabilities") {
+                            Text(d.capabilities.joined(separator: " · ")).type(.caption).foregroundStyle(Theme.inkMuted)
+                        }
+                    }
+                    recentTransfers(d)
+                }
+                .frame(width: 380, alignment: .topLeading)
             }
         }
-        .frame(height: 178)
+    }
 
-        HStack(alignment: .top, spacing: gap) {
-            VStack(spacing: gap) {
-                if d.can("volume") || d.can("power") || d.can("camera") {
-                    PhoneControlsCard(device: d, full: true).padding(22).card(.surface)
+    private func shortcuts(_ d: DeviceInfo) -> some View {
+        FlatSection("Shortcuts") {
+            HStack(spacing: 4) {
+                if d.can("screen") {
+                    ActionButton(icon: "iphone.gen3", title: "Live screen") { withAnimation(Theme.spring) { model.section = .phone } }
                 }
-                NowPlayingTile(device: d).frame(height: 190)
+                ActionButton(icon: "location.magnifyingglass", title: "Find") { model.findPhone(d.id) }
+                ActionButton(icon: "doc.on.clipboard", title: "Clipboard", help: "Send clipboard") { model.sendClipboard(d.id) }
+                ActionButton(icon: "folder", title: "Browse") { withAnimation(Theme.spring) { model.section = .files } }
+                ActionButton(icon: "arrow.up.doc", title: "Send files") { model.pickAndSendFiles(d.id) }
             }
-            .frame(width: wide)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("System").type(.headline)
-                    Spacer()
-                    CircleButton(icon: "arrow.clockwise", size: 34, kind: .sunken, help: "Refresh") { model.send(d.id, "system.info.request", [:]) }
-                        .disabled(!d.connected)
-                }
-                if st.info.isEmpty {
-                    Text(d.connected ? "Waiting for system info…" : "Connect to read system info.").type(.caption).foregroundStyle(Theme.inkMuted)
-                } else {
-                    SystemInfoList(info: st.info)
-                }
-                if !d.capabilities.isEmpty {
-                    Text("Capabilities").type(.caption).foregroundStyle(Theme.inkMuted).padding(.top, 8)
-                    Text(d.capabilities.joined(separator: " · ")).type(.caption).foregroundStyle(Theme.ink)
-                }
-            }
-            .padding(22)
-            .frame(width: col, alignment: .topLeading)
-            .card(.surface)
-            VStack(spacing: gap) {
-                if d.can("screen") { ScreenTile(device: d).frame(height: 178) }
-                SendFilesTile(device: d).frame(height: 178)
-                recentTransfers(d)
-            }
-            .frame(width: col)
+            .disabled(!d.connected)
+            .padding(.leading, -8)
+            Text(dropTargeted ? "Release to send to \(d.name)" : "Or drop files anywhere on this page.")
+                .type(.caption).foregroundStyle(dropTargeted ? Theme.primary : Theme.inkMuted)
         }
+        .dropDestination(for: URL.self) { urls, _ in model.sendFiles(urls, to: d.id); return true } isTargeted: { dropTargeted = $0 && d.connected }
     }
 
     @ViewBuilder private func recentTransfers(_ d: DeviceInfo) -> some View {
         let items = Array(model.sortedTransfers.filter { $0.info.deviceId == d.id }.prefix(4))
         if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("Transfers").type(.headline)
-                    Spacer()
-                    LinkButton(title: "All") { withAnimation(Theme.spring) { model.section = .transfers } }
-                }
-                .padding(.horizontal, 6)
-                ForEach(items) { TransferRow(item: $0, compact: true) }
+            FlatSection(title: "Transfers") {
+                LinkButton(title: "All") { withAnimation(Theme.spring) { model.section = .transfers } }
+            } content: {
+                VStack(spacing: 0) { ForEach(items) { TransferRow(item: $0, compact: true) } }
+                    .padding(.horizontal, -6)
             }
-            .padding(14)
-            .card(.surface)
         }
     }
 
@@ -175,23 +159,20 @@ struct DeviceScreen: View {
     private func pairCTA(_ d: DeviceInfo) -> some View {
         let busy = model.pairingInFlight.contains(d.id)
         return VStack(alignment: .leading, spacing: 12) {
-            StatusChip(text: busy ? "Waiting…" : "Not paired", icon: "link")
-            Text("\(d.name) is nearby").font(.outfit(30, .semibold)).foregroundStyle(.white)
+            Text("\(d.name) is nearby").font(.outfit(30, .semibold)).foregroundStyle(Theme.ink)
             Text("Pairing exchanges keys end-to-end. You'll compare a 6-digit code on both screens.")
-                .type(.body).foregroundStyle(.white.opacity(0.75))
-            HStack(spacing: 10) {
+                .type(.body).foregroundStyle(Theme.inkMuted)
+            HStack(spacing: 14) {
                 Button { model.requestPairing(d.id) } label: {
                     Label(busy ? "Waiting for \(d.name)…" : "Pair with \(d.name)", systemImage: "link")
                 }
-                .buttonStyle(.pill(.onPrimary)).disabled(busy)
+                .buttonStyle(.pill(.primary)).disabled(busy)
                 if !d.addresses.isEmpty {
-                    Text(d.addresses.joined(separator: "  ·  ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                    Text(d.addresses.joined(separator: "  ·  ")).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.inkMuted)
                 }
             }
             .padding(.top, 8)
         }
-        .padding(28)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(.primary, radius: Theme.rXL)
     }
 }

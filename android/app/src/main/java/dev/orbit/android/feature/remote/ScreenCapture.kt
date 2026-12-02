@@ -66,6 +66,13 @@ internal object ProjectionHolder {
     fun stop(ctx: Context) {
         ctx.stopService(Intent(ctx, ScreenCaptureService::class.java))
     }
+
+    /** `screen.stream.config`: change size / fps / quality of the running stream, no new consent. */
+    fun reconfigure(deviceId: String, maxWidth: Int?, fps: Int?, quality: Int?) {
+        ScreenCaptureService.running?.reconfigure(deviceId, maxWidth, fps, quality)
+    }
+
+    const val MAX_FPS = 30
 }
 
 /** Transparent activity that shows the system screen-capture consent dialog. */
@@ -111,6 +118,9 @@ class ScreenCaptureService : Service() {
     private var req: ProjectionRequest? = null
     private var width = 0
     private var height = 0
+    private var screenW = 0
+    private var screenH = 0
+    private var dpi = 0
     private var lastFrameAt = 0L
     private var disconnectedSince = 0L
     private var scratch: Bitmap? = null
@@ -175,19 +185,35 @@ class ScreenCaptureService : Service() {
         } else {
             val m = DisplayMetrics(); @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(m); m.widthPixels to m.heightPixels
         }
-        val maxW = if (r.snapshot) sw else r.maxWidth.coerceIn(160, sw)
-        val scale = maxW.toFloat() / sw
-        width = (sw * scale).toInt() and 1.inv()
-        height = (sh * scale).toInt() and 1.inv()
-        val dpi = resources.displayMetrics.densityDpi
+        screenW = sw; screenH = sh
+        dpi = resources.displayMetrics.densityDpi
+        sizeFor(r)
+        val ir = newReader(h)
+        display = p.createVirtualDisplay("orbit-screen", width, height, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, ir.surface, null, h)
+        if (!r.snapshot) {
+            ProjectionHolder.sendState(r.deviceId, true)
+            h.postDelayed(watchdog, 2000)
+            Log.i(TAG, "screen stream started ${width}x$height @${r.fps}fps q${r.quality}")
+        }
+    }
+
+    private fun sizeFor(r: ProjectionRequest) {
+        val maxW = if (r.snapshot) screenW else r.maxWidth.coerceIn(160, screenW)
+        val scale = maxW.toFloat() / screenW
+        width = (screenW * scale).toInt() and 1.inv()
+        height = (screenH * scale).toInt() and 1.inv()
+    }
+
+    /** A reader at the current size whose frames go out at the current request's fps/quality. */
+    private fun newReader(h: Handler): ImageReader {
         val ir = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
         reader = ir
-        display = p.createVirtualDisplay("orbit-screen", width, height, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, ir.surface, null, h)
-        val interval = 1000L / r.fps.coerceIn(1, 20)
         ir.setOnImageAvailableListener({ rd ->
             val img = runCatching { rd.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             try {
+                val r = req ?: return@setOnImageAvailableListener
                 val now = SystemClock.elapsedRealtime()
+                val interval = 1000L / r.fps.coerceIn(1, ProjectionHolder.MAX_FPS)
                 if (!r.snapshot && now - lastFrameAt < interval) return@setOnImageAvailableListener
                 lastFrameAt = now
                 val bmp = toBitmap(img)
@@ -202,10 +228,32 @@ class ScreenCaptureService : Service() {
                 img.close()
             }
         }, h)
-        if (!r.snapshot) {
-            ProjectionHolder.sendState(r.deviceId, true)
-            h.postDelayed(watchdog, 2000)
-            Log.i(TAG, "screen stream started ${width}x$height @${r.fps}fps q${r.quality}")
+        return ir
+    }
+
+    fun reconfigure(deviceId: String, maxWidth: Int?, fps: Int?, quality: Int?) {
+        val h = handler ?: return
+        h.post {
+            val cur = req ?: return@post
+            if (cur.snapshot || cur.deviceId != deviceId || stopping) return@post
+            val next = cur.copy(
+                maxWidth = maxWidth?.coerceIn(160, 4096) ?: cur.maxWidth,
+                fps = fps?.coerceIn(1, ProjectionHolder.MAX_FPS) ?: cur.fps,
+                quality = quality?.coerceIn(10, 95) ?: cur.quality,
+            )
+            req = next
+            val oldW = width
+            sizeFor(next)
+            if (width != oldW) {
+                val old = reader
+                old?.setOnImageAvailableListener(null, null)
+                val ir = newReader(h)
+                display?.resize(width, height, dpi)
+                display?.surface = ir.surface
+                old?.close()
+                scratch = null
+            }
+            Log.i(TAG, "screen stream reconfigured ${width}x$height @${next.fps}fps q${next.quality}")
         }
     }
 
@@ -263,10 +311,17 @@ class ScreenCaptureService : Service() {
         thread?.quitSafely()
         req?.let { if (!it.snapshot) { ProjectionHolder.sendState(it.deviceId, false); Log.i(TAG, "screen stream stopped") } }
         projection = null; display = null; reader = null; req = null
+        if (running === this) running = null
         super.onDestroy()
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        running = this
+    }
+
     companion object {
+        @Volatile var running: ScreenCaptureService? = null
         const val EXTRA_CODE = "code"
         const val EXTRA_DATA = "data"
     }

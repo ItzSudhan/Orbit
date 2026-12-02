@@ -3,11 +3,37 @@
 Reference: `design/reference.png`. Every client (Mac SwiftUI, Android Compose, Windows Compose
 Desktop) implements these same tokens and components so the apps read as one product.
 
-The feel: soft, friendly, airy. A lavender canvas, white "pillow" cards with very large
-corner radii, one strong periwinkle blue used for hero cards, black type, and a pale yellow
-accent used sparingly for chips and highlights. Circular white icon buttons with thin
-line icons. Generous padding. No hard borders, no heavy shadows, no glassmorphism or
-gradients-for-the-sake-of-it.
+The feel: calm, flat, airy. A lavender sidebar, a near-white page, black type with a strong
+size hierarchy, and one periwinkle blue for the selected / primary thing. Thin line icons.
+Generous whitespace instead of boxes. No box inside a box, no heavy shadows, no
+glassmorphism or gradients-for-the-sake-of-it.
+
+## Layout rules (these override anything below that contradicts them)
+
+1. **One container level, at most.** The window has two planes: the sidebar (`canvas`) and the
+   page (`surface`). On the page, content sits directly on the page, grouped into **sections**:
+   a section title (`title2`), optional caption, then content. Sections are separated by
+   whitespace (40) and full-width hairline dividers (`line`), not by cards. A filled or rounded
+   container is never placed inside another one: no card-in-card, no tile-in-track, no
+   pill-in-track, no "quick actions" band inside a hero, no sunken wells inside cards. The only
+   floating surfaces are modals, toasts, banners and popovers (`surfaceRaised`, one level,
+   flat inside).
+2. **Segmented choices have no track.** Options are plain single-line labels; the selected one
+   is the single filled `primary` pill (`ChoicePicker`). Labels are one line ("720p", "20").
+   Put any explanation in a caption next to the group's label, never stacked inside the option.
+3. **Button groups are plain.** Camera, Power, quick actions, built-in commands etc. are plain
+   icon + label buttons (`ActionButton`) or list rows directly on the parent. No tile behind each
+   button; hover shows a soft transient wash only. Filled buttons are reserved for the one
+   primary action of a context (`pill(.primary)`, the play button) and destructive actions.
+4. **Status is text, not chips.** A colored dot or icon plus a label (`Tag`): "● Wi-Fi",
+   "✓ Granted". No filled chips.
+5. **Stats are numbers, not tiles.** A row of `StatItem`s (label, big number, caption) split by
+   vertical hairlines. Inline charts (mini bars, signal bars) sit next to the number.
+6. **Lists are rows on the page.** `ListRow`s with a plain leading glyph / avatar, title, caption
+   and trailing controls, separated by inset hairlines. Selection = one filled `primary` row.
+7. **Nothing covers live content.** The phone stream is drawn as large as the page allows; its
+   title, live indicator, stats and controls sit above it, in a plain rail beside it, or in a
+   hideable side panel separated by a hairline. Never overlay chips or control bars on it.
 
 ## Tokens
 
@@ -15,14 +41,18 @@ gradients-for-the-sake-of-it.
 
 | Token | Hex | Use |
 |---|---|---|
-| `canvas` | `#E3E8F6` | window / screen background |
-| `surface` | `#F7F8FD` | cards, list containers |
-| `surfaceRaised` | `#FFFFFF` | circular icon buttons, chips on cards, search field |
-| `surfaceSunken` | `#ECEFF9` | inner wells inside a card (e.g. day pills, segmented track) |
-| `primary` | `#5B7FDB` | hero cards, selected pill, progress, active states |
-| `primarySoft` | `#9DB2EC` | inner strip on a hero card (the "Slots" band), secondary bars |
+| `canvas` | `#E3E8F6` | sidebar and window background |
+| `surface` | `#F7F8FD` | the page (everything right of the sidebar) |
+| `surfaceRaised` | `#FFFFFF` | floating panels only: modals, toasts, popovers |
+| `surfaceSunken` | `#ECEFF9` | legacy; do not use for wells (rule 1) |
+| `line` | `#E2E6F2` (dark `#272B3B`) | hairline dividers |
+| `lineStrong` | `#CDD3E5` (dark `#353A4E`) | outline of secondary buttons, dashed drop zones |
+| `hover` | `#ECEFF9` (dark `#242838`) | transient hover wash on rows and plain buttons |
+| `field` | `#EDF0F8` (dark `#232736`) | text input fill on the page |
+| `primary` | `#5B7FDB` | the selected pill / row / sidebar item, primary button, progress |
+| `primarySoft` | `#9DB2EC` | secondary chart series |
 | `primaryInk` | `#FFFFFF` | text/icons on primary |
-| `accent` | `#F4F3A6` | yellow chip/badge background (rating chip, status chip) |
+| `accent` | `#F4F3A6` | rare highlight (never a chip background on a card) |
 | `accentInk` | `#1A1A1A` | text on accent |
 | `ink` | `#16171C` | titles, primary text, line icons |
 | `inkMuted` | `#8A90A6` | secondary text, captions |
@@ -67,46 +97,69 @@ Desktop windows are larger, so the Mac and Windows apps may scale every size by 
 
 ### Shape and spacing
 
-- Radii: `xl` 32 (hero and screen-level cards), `lg` 26 (normal cards), `md` 18 (inner wells, list rows), `pill` = height/2 (chips, day pills, segmented control, search).
-- Circle buttons are 44 to 52 dp in diameter, `surfaceRaised` fill, with a 20 to 22 line icon in `ink`. On a primary card the fill is white and the icon is ink.
-- Spacing scale: 4, 8, 12, 16, 20, 24, 32. Card inner padding is 20 (mobile) or 24 (desktop). The gap between cards is 12 (mobile) or 16 (desktop).
-- Elevation: practically flat. At most a 1-layer shadow `rgba(40,55,110,0.06)`, 20 blur, y 8, used on cards only. No borders.
-- Icons: thin line icons with a 1.6 to 1.8 stroke and rounded caps. SF Symbols on Mac, Material Symbols *Rounded/Outlined* on Android and Windows. Don't use filled icons, except for a selected state.
+- Page: side padding 40, page title `display` at the top, 28 below the header. Sections are
+  40 apart; a full-width hairline with 32 above and below separates major groups.
+- Radii: `xl` 32 (modals), `lg` 26 (dashed drop zones), `md` 18; rows and hover washes 12–14;
+  pills = height/2.
+- Elevation: the page is flat. Only floating panels get a shadow (one soft layer) plus a 1 px
+  `line` outline.
+- Icons: thin line icons with a 1.6 to 1.8 stroke and rounded caps. SF Symbols on Mac, Material
+  Symbols *Rounded/Outlined* on Android and Windows. Filled only for the selected state and
+  media transport.
+- Type hierarchy: page title 34 / section title 20 / row title 15 Medium / label 13 Medium /
+  caption 12. Hero device name 40 SemiBold.
 
 ## Components (same names in every app)
 
-- **OrbitCard** is a `surface` card with radius `lg`. It takes optional `tone = primary | surface | accent`, and `primary` flips the text to `primaryInk`.
-- **HeroCard** is a primary card with radius `xl`. Top left: a small yellow `StatusChip`. Then a caption-style eyebrow ("Connected via Wi-Fi"), a `title1` device name and a stat line ("82% · charging"). Top right: a white `CircleButton` with ↗. It can hold a device illustration or glyph on the right side. Optional bottom band: a `primarySoft` rounded strip (the "Slots" band) holding a row of pills, for example quick actions.
-- **CircleButton** is round, white or `surfaceRaised`, with a line icon. It can carry an optional `danger` count badge at its top right.
-- **IconTile** is a circle button with a label underneath, like the Cardiologist/Dentist row. It's used for feature shortcuts in a horizontally scrolling row or in a grid.
-- **StatusChip / Pill** is a pill with `accent` background and `accentInk` text, or `surfaceRaised` + ink. Selected = `primary` fill + white.
-- **DayPill / SegmentPill** is a tall rounded pill with a small caption on top and a number or label below. Selected = `primary`. Use it for the segmented choices (transport: Auto / Wi-Fi / BT / Relay), for time pickers like the shutdown delay, and for tabs inside a screen.
-- **StatTile** is a small square-ish `surface` card. Top left: an icon in a sunken circle. Top right: a value ("170/80" style, `headline`). Bottom: a label. Optionally it shows a mini bar chart of thin rounded vertical bars in `primary`/`chartRed`/`chartGrey`, like the blood pressure tile. Use it for battery history, signal strength, transfer speed and network. Badge variant: a danger count circle at top right ("Lab Results 2").
-- **ProgressRing** is a thin arc ring with "2/4"-style text inside, like the "Today's Progress" card. Use it for transfers and battery.
-- **ListRow** is a row inside a card with a leading checkbox or icon circle, a `headline` title, a `caption` subtitle and a trailing element. Separate rows with a hairline `surfaceSunken` divider and inset the divider.
-- **SearchField** is a pill-shaped `surfaceRaised` field with a leading magnifier and `inkFaint` placeholder.
-- **TopBar** has a back CircleButton on the left, a centered `headline` title and an action CircleButton on the right. Its background is transparent over `canvas`.
-- **Greeting header** shows an avatar circle (device glyph), a "Welcome back 👋" caption and a `title2` name. On the right is a bell CircleButton with a red dot when there are unread notifications.
-- **Floating segmented switch** is a dark/grey pill holding two circles where the selected one is white, as at the bottom of the medication screen. Use it as a view toggle.
-- **BottomNav (mobile)** is a floating pill bar of `surfaceRaised` circles, and the selected item is a filled `primary` circle. The desktop apps use a **Sidebar**, a slim column on `canvas` of circle buttons with labels, with the selected one filled `primary`.
+- **Page** is the standard screen: `PageHeader` (optional back chevron, `display` title, caption,
+  trailing actions) and content on the page plane.
+- **FlatSection** is a `title2` section title with optional caption and trailing link/control,
+  then its content. No container.
+- **Hairline** is a 1 px `line` divider (horizontal between groups, vertical between columns).
+- **ChoicePicker** is a segmented choice without a track: plain labels (optionally with an
+  icon), the selected one a filled `primary` pill.
+- **ActionButton** is a plain icon with a label underneath (or inline), no tile; hover wash.
+- **CircleButton** is a round icon button with no fill (hover wash). `primary` / `danger`
+  variants are filled and used for one main control (play, send).
+- **Pill buttons**: `primary` (filled), `secondary` (hairline outline), `plain` (tinted text),
+  `danger` (filled red).
+- **Tag** is inline status: colored dot or icon + label, no fill.
+- **StatItem / StatRow**: label, big number (26 SemiBold), caption; items split by vertical
+  hairlines. Optional inline `MiniBars` / `SignalBars`.
+- **ListRow / RowStack**: rows on the page with plain leading glyph / avatar, title, caption and
+  trailing controls, separated by inset hairlines.
+- **ControlRow** is a muted fixed-width label on the left and a control on the right (phone
+  controls).
+- **SearchField / PillField** are pill-shaped `field` inputs directly on the page.
+- **FlatSlider** is a 4 px `line` track with a `primary` fill and a small white knob.
+- **Sidebar** is a slim `canvas` column of plain icons with labels; the selected one sits in a
+  filled `primary` circle.
 
 ## Screen recipes
 
-The layout patterns come straight from the reference:
-
-1. **Home / Dashboard** (reference: middle phone + "Personal Card").
-   - Greeting header: "Welcome back" + this device's name, and a bell.
-   - SearchField ("Search actions, files, devices…"). It filters the actions.
-   - IconTile row of the main features: Files, Clipboard, Remote, Screen, Media, Messages…
-   - HeroCard for the active paired device. It shows the name, the platform, the link type chip ("Wi-Fi"/"Tailscale"/"Bluetooth"/"Relay") and the battery. Its bottom band holds quick-action pills: Ping, Find, Send file, Clipboard, Lock.
-   - A masonry/bento grid of tiles. The Battery StatTile has a mini bars chart. The Transfers tile has a ProgressRing. The Notifications tile has a count badge. The "Now playing" tile is a `primary` hero-ish tile with a large ↗ CircleButton. The Clipboard tile shows the last text. The Screen tile has a yellow accent chip.
-   - Other paired devices appear as further smaller hero-like cards below, like the "Cardiologist Dr. John" card.
-2. **Device detail** (reference: "Personal Card" phone) has a TopBar, an identity card row, and a bento grid of every capability as StatTiles with icon circles.
-3. **Lists** (notifications, messages, transfers, files, commands) use the reference medication-list pattern: a white rounded container, ListRows with leading round check/icon, a caption line and a trailing visual.
-4. **Schedules/choices** use DayPill rows (power delay, transport preference, quality presets).
-5. **Live screen / video** uses the reference video-call screen. The stream fills a large rounded card on a `primary` frame. There's a "● 11:45"-style live chip top left, the TopBar is over the primary, and a floating controls bar sits at the bottom.
-6. **Pairing** shows a big hero card with the QR code and the 6-digit code in DayPill-style digit boxes.
+1. **Home**: greeting + this Mac's name, search and icon buttons on the right. Then a flat
+   device header (link tag, platform, 40 pt device name, status line, Details / Send files; the
+   header is a drop target), a `StatRow` (battery with mini bars, signal, transfers, last seen),
+   a row of plain quick actions, a hairline, two columns of sections (Now playing,
+   Notifications, Messages | Phone controls, Clipboard, Transfers), a hairline and the Devices
+   list. With nothing paired the header becomes "Pair your phone" with the QR / Discover buttons.
+2. **Device detail**: back chevron + device name as page title, tags, `StatRow`, then two
+   columns of sections (Controls, Now playing, Shortcuts | System info, Addresses,
+   Capabilities, Transfers).
+3. **Lists** (notifications, messages, transfers, files, commands) are `RowStack`s directly on
+   the page. Messages is a conversation list and the thread split by a vertical hairline.
+4. **Choices** (appearance, ringer, stream resolution / frame rate, grid/list) use
+   `ChoicePicker`.
+5. **Live screen**: a bar above the stream (device name, "● LIVE 00:15", resolution and measured
+   fps, screenshot, Start/Stop, panel toggle), the stream as large as possible on the page in a
+   dark rounded frame, a plain rail of nav keys beside it, and a hideable side panel (hairline
+   separated) with Stream settings (resolution, frame rate, quality slider; applied live) and
+   Phone controls.
+6. **Settings** is a form: each group has its title + description in a left column and its rows,
+   separated by hairlines, on the right.
+7. **Pairing**: a modal with the QR (white quiet zone), steps as plain numbered lines; the
+   6-digit code as large numerals over short `primary` underlines.
 
 ## Motion
 
-Use springs with damping around 0.8 and a 0.35 s response. Cards scale to 0.97 on press. Content crossfades and slides 8 to 12 px on screen change. Stat bars animate in with a staggered grow. Keep the motion subtle.
+Use springs with damping around 0.8 and a 0.35 s response. Buttons scale to about 0.95 on press; the selected pill slides between options. Content crossfades and slides 8 to 12 px on screen change. Stat bars animate in with a staggered grow. Keep the motion subtle.

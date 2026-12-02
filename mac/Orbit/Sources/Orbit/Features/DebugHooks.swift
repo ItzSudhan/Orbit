@@ -8,6 +8,7 @@ import AppKit
 ///   qr | qrclose | onboarding <on|off> | ring | stopring | pair <id-prefix> | actions [off] | viewer <path>
 ///   appearance <light|dark|system> | size <w> <h> | state | quit
 ///   update <check|sheet|nosheet|install|undismiss>
+///   stream <start|stop> | streamset <width> <fps> <quality>
 @MainActor
 final class DebugHooks {
     private unowned let model: AppModel
@@ -76,6 +77,11 @@ final class DebugHooks {
             case "undismiss": model.settings.updateDismissedVersion = ""
             default: break
             }
+        case "stream":
+            if let dev { arg == "stop" ? model.phone.stopStream(dev) : model.phone.startStream(dev) }
+        case "streamset":
+            let n = arg.split(separator: " ").compactMap { Int($0) }
+            if n.count == 3 { model.phone.streamWidth = n[0]; model.phone.streamFps = n[1]; model.phone.streamQuality = n[2] }
         case "quit": NSApp.terminate(nil)
         default: break
         }
@@ -111,6 +117,8 @@ final class DebugHooks {
                 "phase": "\(model.updater.phase)", "history": model.updater.history.map(\.version),
                 "sheet": model.updater.showSheet,
             ] as [String: Any],
+            "stream": ["on": model.phone.streaming, "fps": model.phone.fps,
+                       "w": Int(model.phone.frameSize.width), "h": Int(model.phone.frameSize.height)] as [String: Any],
         ]
         if let d = try? JSONSerialization.data(withJSONObject: state, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: stateURL)

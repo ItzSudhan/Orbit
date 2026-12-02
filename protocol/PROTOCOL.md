@@ -190,6 +190,7 @@ to decide the UI. For example, a screenshot opens a full-screen viewer immediate
 | `fs.put` | — | (upload into a folder) = `file.offer` with extra `targetDir` |
 | `screen.capture` | both | `{}` → peer captures its screen and sends it as `file.offer purpose:"screenshot"` (PNG/JPEG) |
 | `screen.stream.start` | both | `{maxWidth, fps, quality:0-100}` → peer streams channel-1 frames until `screen.stream.stop {}` |
+| `screen.stream.config` | both | `{maxWidth?, fps?, quality?}` → change a running stream in place (no new consent); fps up to 30. Peers that don't know it ignore it |
 | `screen.stream.state` | both | `{active:bool, error?}` (e.g. permission denied) |
 | `input.pointer` | phone→mac | `{x, y}` normalized 0..1 absolute position on the main display (used with the live view) |
 | `remote.tap` | mac→phone | `{x, y}` normalized 0..1 |

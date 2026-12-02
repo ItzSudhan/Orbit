@@ -32,12 +32,36 @@ final class PhoneController {
     var frame: NSImage?
     var frameSize: CGSize = .zero
     var frameDevice: String?
-    var streaming = false
+    var streaming = false { didSet { if streaming != oldValue { streamStartedAt = streaming ? .now : nil } } }
+    /// When the current live view started (drives the LIVE timer).
+    var streamStartedAt: Date?
     var streamError: String?
     var fps: Double = 0
     @ObservationIgnored private var frameTimes: [Date] = []
-    var quality: Double = 60
-    var maxWidth: Int = 720
+    /// Live-view settings, persisted. Changing one while streaming applies immediately
+    /// (`screen.stream.config`), no restart or new consent on the phone.
+    /// `streamWidth` 0 = the phone's native width.
+    var streamWidth: Int = PhoneController.stored("stream.width", 720) { didSet { persist("stream.width", streamWidth) } }
+    var streamFps: Int = PhoneController.stored("stream.fps", 20) { didSet { persist("stream.fps", streamFps) } }
+    var streamQuality: Int = PhoneController.stored("stream.quality", 60) { didSet { persist("stream.quality", streamQuality) } }
+    static let widthOptions: [(value: Int, label: String)] = [(480, "480p"), (720, "720p"), (1080, "1080p"), (0, "Native")]
+    static let fpsOptions = [10, 15, 20, 30]
+
+    nonisolated private static func stored(_ key: String, _ fallback: Int) -> Int {
+        UserDefaults.standard.object(forKey: "orbit.\(key)") as? Int ?? fallback
+    }
+    private func persist(_ key: String, _ v: Int) {
+        UserDefaults.standard.set(v, forKey: "orbit.\(key)")
+        applyStreamSettings()
+    }
+    private var streamBody: [String: Any] {
+        ["maxWidth": streamWidth == 0 ? 4096 : streamWidth, "fps": streamFps, "quality": streamQuality]
+    }
+    /// Push the current settings to a running stream. Phones older than 0.0.2 ignore it.
+    func applyStreamSettings() {
+        guard streaming, let d = frameDevice else { return }
+        model?.send(d, "screen.stream.config", streamBody)
+    }
 
     // Status per device
     var status: [String: PhoneStatus] = [:]
@@ -73,7 +97,7 @@ final class PhoneController {
 
     func startStream(_ deviceId: String) {
         streamError = nil
-        model?.send(deviceId, "screen.stream.start", ["maxWidth": maxWidth, "fps": 20, "quality": Int(quality)])
+        model?.send(deviceId, "screen.stream.start", streamBody)
         streaming = true
         frameDevice = deviceId
     }
